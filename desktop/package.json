@@ -1,0 +1,41 @@
+{
+  "name": "voicelab-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interfaz de escritorio local de Voice Lab",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "node scripts/start-dev.mjs",
+    "build": "npm run typecheck && electron-vite build",
+    "postinstall": "node ./node_modules/electron/install.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --ext .js,.mjs,.cjs && prettier --check . && npm run typecheck",
+    "test": "vitest run",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "electron": "45.5.0",
+    "electron-vite": "6.0.0",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "jsdom": "31.0.1",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}

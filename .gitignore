@@ -1,0 +1,41 @@
+# Dependencias y entornos
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+
+# Datos locales y motores descargados
+storage*/
+**/storage*/
+engines/*/runtime/
+
+# Audio, modelos y artefactos de entrenamiento
+*.wav
+*.mp3
+*.flac
+*.m4a
+*.pth
+*.index
+*.onnx
+*.ckpt
+*.safetensors
+*.pt
+*.bin
+
+# Logs, builds y variables locales
+logs/
+**/logs/
+dist/
+out/
+.env
+.env.*
+!.env.example
+
+# Herramientas
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+playwright-report/
+test-results/

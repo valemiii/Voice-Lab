@@ -1,0 +1,580 @@
+VOICE LAB - GUIA DE CONSTRUCCION CON GITHUB COPILOT (VS CODE)
+Version: 2.0 (optimizada a partir de documentacion.txt v1.0)
+Fecha: 27-11-2026
+
+======================================================================
+COMO USAR ESTA GUIA (LEER PRIMERO)
+======================================================================
+
+Esta guia reemplaza el plan de 30 pasos por 25 pasos agrupados en 6
+bloques. Cada bloque trae un PROMPT listo para copiar y pegar en el chat
+de Copilot. Tu trabajo es:
+
+  1. Abrir la carpeta del repositorio Voice-Lab en VS Code.
+  2. Abrir el chat de Copilot (Ctrl+Alt+I) y elegir el modo "Agent".
+     El modo Agent puede crear archivos y ejecutar comandos; el modo
+     "Ask" solo responde.
+  3. Pegar el PROMPT del bloque. Copilot trabajara paso a paso.
+  4. Cuando un paso diga [TU PRUEBA], hacer tu la prueba en tu PC y
+     pegarle el resultado a Copilot (texto de la consola o del informe).
+  5. Al terminar cada paso: revisar, hacer commit y seguir.
+  6. Abrir un chat NUEVO al empezar cada bloque (los chats largos
+     hacen que Copilot olvide o mezcle cosas). La continuidad la dan
+     los archivos HANDOFF.md y docs/VERSIONS.md, no el chat.
+
+Reglas para ti:
+- No avances de bloque si las pruebas del bloque anterior fallan.
+- Si Copilot dice "listo" pero no ejecuto nada, pidele que lo pruebe.
+- Si Copilot propone cambiar la arquitectura o una version, dile que
+  primero lo escriba en docs/DECISIONS.md y te explique por que.
+- Nunca subas tus grabaciones ni tus modelos al repositorio.
+
+Archivos que debes poner en el repositorio ANTES del bloque 1:
+- docs/SPEC_ORIGINAL.txt   -> copia de documentacion.txt (referencia).
+- docs/GUIA_COPILOT.txt    -> copia de este archivo.
+- .github/copilot-instructions.md -> el texto de la SECCION A de abajo.
+  Copilot lee este archivo automaticamente en cada chat del repo.
+
+======================================================================
+QUE SE OPTIMIZO RESPECTO AL DOCUMENTO ORIGINAL
+======================================================================
+
+1. ARQUITECTURA MAS SIMPLE (2 procesos en lugar de 3).
+   Antes: Electron + servicio Node/Express con Prisma + servicio Python.
+   Ahora: Electron (interfaz) + servicio Python (datos, trabajos e IA).
+   - Python ya tiene que existir para la IA; ponerle tambien la base de
+     datos y la cola de trabajos elimina una capa entera de codigo, de
+     pruebas y de fallos de comunicacion.
+   - Prisma y los modulos nativos de Node dan problemas al empaquetar
+     Electron para Windows. SQLite desde Python no.
+   - Electron solo arranca/detiene Python y reenvia llamadas por IPC.
+
+2. MOTOR DECIDIDO DE ANTEMANO: Applio (implementacion de RVC).
+   - Es mantenido, tiene entrenamiento, conversion y linea de comandos
+     (core.py), y documentacion publica.
+   - Se instala en su PROPIO entorno Python, separado del de Voice Lab,
+     y se llama como proceso externo. Asi no se mezclan dependencias
+     (regla 7 del original) y la licencia queda separada.
+   - Voice Lab NO copia su interfaz; solo usa su linea de comandos.
+
+3. TTS DECIDIDO DE ANTEMANO: Piper (voces en espanol, local, rapido en
+   CPU). Edge-TTS NO se usa porque necesita internet. F5-TTS queda como
+   opcion futura por la licencia no comercial de sus pesos.
+   IMPORTANTE: revisar la licencia de la version de Piper que se
+   instale (el proyecto cambio de repositorio y de licencia) y la de
+   cada voz. Se registra en THIRD_PARTY_NOTICES.md.
+
+4. RIESGO PRIMERO. La conversion con un modelo de prueba (bloque C) se
+   hace ANTES de construir pantallas bonitas. Si el motor no funciona
+   en tu PC, lo sabremos pronto.
+
+5. SIN ZIPs NI CAMBIO DE PERSONA. Como trabajas tu con Copilot, la
+   entrega por ZIP se reemplaza por: un commit por paso, una etiqueta
+   git por bloque y HANDOFF.md actualizado (sirve de memoria para el
+   siguiente chat de Copilot).
+
+6. VERSIONES FIJAS. Todas en docs/VERSIONS.md desde el paso 1.
+
+7. PRUEBAS HUMANAS MARCADAS. Copilot no puede ver tu GPU ni escuchar
+   audio. Los pasos que lo requieren dicen [TU PRUEBA].
+
+======================================================================
+SECCION A - CONTENIDO DE .github/copilot-instructions.md
+(copiar desde la linea "# Voice Lab" hasta "FIN SECCION A", sin incluir esta)
+======================================================================
+
+# Voice Lab - instrucciones permanentes para Copilot
+
+Responde siempre en espanol.
+
+## Producto
+App de escritorio local para Windows (GPU AMD) que permite:
+- Subir grabaciones de voz propias y entrenar un modelo de voz (RVC).
+- Funcion A: texto -> TTS (Piper) -> conversion al modelo del usuario -> audio.
+- Funcion B: audio externo -> conversion al modelo del usuario -> audio.
+Todo funciona sin internet una vez instalado.
+
+## Arquitectura (no cambiar sin registrarlo en docs/DECISIONS.md)
+- desktop/: Electron + React + TypeScript, creado con electron-vite.
+  - contextIsolation=true, nodeIntegration=false, sandbox=true.
+  - El renderer solo habla con el proceso main por IPC (preload con API
+    minima y tipada). El renderer NUNCA llama directamente a Python.
+  - El main arranca y detiene el servicio Python y reenvia llamadas HTTP
+    a 127.0.0.1 con un token aleatorio generado en cada arranque.
+- ai-service/: Python + FastAPI + Pydantic v2 + SQLAlchemy 2 + Alembic +
+  SQLite. Es duenio de la base de datos, los archivos y la cola de trabajos.
+  - Escucha SOLO en 127.0.0.1, puerto configurable.
+  - Trabajos largos: devuelven job_id; se ejecutan en procesos/hilos
+    fuera del hilo de la API; estados queued, running, succeeded,
+    failed, cancelled; progreso real o "indeterminado".
+- engines/applio/: Applio instalado en su propio venv (NO en el de
+  ai-service). Se ejecuta como subproceso con lista de argumentos
+  (nunca un string de shell). Commit fijado en docs/VERSIONS.md.
+- engines/piper/: Piper y voces en espanol, aislado igual.
+- Adaptadores en ai-service/app/engines/: VoiceConversionEngine,
+  VoiceTrainingEngine, TextToSpeechEngine, ComputeBackend.
+- Datos del usuario en una carpeta configurable FUERA del codigo
+  (por defecto %APPDATA%/VoiceLab/storage en Windows, ./storage-dev en
+  desarrollo). Subcarpetas: datasets, experiments, models, inputs,
+  outputs, temp, logs, db.
+- FFmpeg/ffprobe para leer, convertir y analizar audio.
+
+## Reglas obligatorias
+1. Nunca modificar los audios originales: trabajar sobre copias.
+2. No subir audios, modelos, datasets, venvs, node_modules ni secretos
+   a git. Revisar .gitignore antes de cada commit.
+3. No inventar resultados: si no ejecutaste una prueba, dilo.
+4. No decir que se uso GPU si el calculo fue en CPU.
+5. No mostrar barras de progreso falsas.
+6. No descargar pesos de modelos sin registrar URL oficial, licencia y
+   SHA-256 en THIRD_PARTY_NOTICES.md.
+7. No cambiar versiones de dependencias sin actualizar docs/VERSIONS.md.
+8. No borrar ni reescribir funciones que ya funcionan sin explicarlo.
+9. Validar todas las rutas de archivo (sin path traversal) y entradas.
+10. Cada paso termina con: codigo, pruebas que pasan (pytest / vitest),
+    README o docs actualizados, entrada en CHANGELOG.md y HANDOFF.md
+    actualizado. Luego proponer el mensaje de commit.
+
+## Al empezar cualquier tarea
+Leer HANDOFF.md, docs/VERSIONS.md y el bloque correspondiente de
+docs/GUIA_COPILOT.txt. Ejecutar las pruebas existentes antes de tocar
+codigo y reportar si alguna falla.
+
+## Cuando un paso diga [TU PRUEBA]
+Detenerte, explicarle a la usuaria exactamente que ejecutar en su PC y
+que resultado esperar, y esperar a que pegue la salida antes de
+continuar.
+
+FIN SECCION A
+
+======================================================================
+SECCION B - VERSIONES DE PARTIDA (docs/VERSIONS.md)
+======================================================================
+
+Copilot debe confirmar cada version al instalar y anotar la exacta.
+- Windows 10/11 64 bits.
+- Node.js: 22 LTS (anotar version exacta, por ejemplo 22.x.y).
+- Electron, electron-vite, React, TypeScript: ultima estable al crear el
+  proyecto; fijar version exacta en package.json (sin ^ ni ~).
+- Python para ai-service: 3.11.x.
+- Python para Applio: la version que pida el commit fijado de Applio
+  (historicamente 3.10.x). Venv separado.
+- Applio: commit o release concreto, anotado.
+- Piper: version concreta y voz(es) es_ES / es_MX concretas, anotadas.
+- FFmpeg: build estable para Windows, anotar version.
+- Pruebas: pytest (Python), vitest (TypeScript), Playwright solo si
+  hace falta para la interfaz.
+
+======================================================================
+SECCION C - LOS 25 PASOS EN 6 BLOQUES
+======================================================================
+
+----------------------------------------------------------------------
+BLOQUE A - BASE DEL PROYECTO (PASOS 1 A 4)
+----------------------------------------------------------------------
+
+PASO 1 - Estructura del repositorio
+- Crear carpetas: desktop/, ai-service/, engines/, scripts/, docs/,
+  tests/, .github/.
+- README.md en espanol (objetivo, alcance, estructura, como ejecutar).
+- CHANGELOG.md, HANDOFF.md (plantilla de la Seccion D), docs/VERSIONS.md,
+  docs/DECISIONS.md, THIRD_PARTY_NOTICES.md, .env.example sin secretos.
+- .gitignore que excluya: node_modules, venv/.venv, __pycache__,
+  storage*, engines/*/runtime, *.wav, *.mp3, *.flac, *.m4a, *.pth,
+  *.index, *.onnx, *.ckpt, logs, dist, out, .env.
+Aceptacion: git status no muestra audios, modelos ni entornos.
+
+PASO 2 - Diagnostico de hardware [TU PRUEBA]
+- scripts/diagnose_hardware.ps1 que registre: version de Windows,
+  CPU, GPU (modelo exacto), VRAM, version del driver AMD, RAM, espacio
+  libre en disco, si hay Python/FFmpeg instalados.
+- Genera docs/HARDWARE_REPORT.md con una tabla CPU / DirectML / ROCm /
+  ZLUDA marcada como "pendiente de prueba" (no declarar compatible sin
+  evidencia).
+- No instalar dependencias pesadas todavia.
+Prueba: tu ejecutas el script en PowerShell y le pegas el informe a
+Copilot. Anotar modelo de GPU y VRAM en HANDOFF.md.
+
+PASO 3 - Aplicacion Electron + React
+- Crear desktop/ con electron-vite (plantilla React + TypeScript).
+- ESLint + Prettier; scripts npm: dev, build, lint, test.
+- Menu lateral con pantallas vacias: Inicio, Mis proyectos de voz,
+  Entrenamiento, Mis modelos, Texto a voz, Convertir audio, Historial,
+  Configuracion.
+- Preload seguro con una API minima tipada (window.voiceLab.*).
+- Componentes base reutilizables (boton, tarjeta, tabla, estado vacio,
+  estado de error, indicador de trabajo).
+Aceptacion: npm run dev abre la ventana; npm run build y npm run lint
+pasan; se navega entre pantallas; cerrar la ventana no deja procesos.
+
+PASO 4 - Servicio Python y conexion con Electron
+- ai-service/ con venv propio, FastAPI, Pydantic v2, logs estructurados.
+- GET /health y GET /diagnostics (version de Python, ffmpeg encontrado,
+  hardware basico).
+- Token local: Electron genera un token aleatorio al arrancar, lo pasa
+  a Python por variable de entorno, y Python lo exige en todas las
+  rutas excepto /health.
+- Electron main: arranca Python, espera /health (con timeout), evita
+  doble arranque, lo detiene al cerrar, y muestra error claro si Python
+  falla sin cerrar la app.
+- Pantalla Inicio muestra "Servicio de IA: disponible / no disponible".
+- Pruebas pytest para /health y /diagnostics.
+Aceptacion: abrir la app arranca Python; cerrarla lo detiene; si se
+borra el venv la app muestra un error entendible.
+Final del bloque: etiqueta git bloque-A.
+
+PROMPT BLOQUE A (copiar en un chat nuevo, modo Agent):
+"""
+Lee .github/copilot-instructions.md, docs/GUIA_COPILOT.txt (Seccion C,
+BLOQUE A) y HANDOFF.md. Vamos a hacer los PASOS 1 a 4 del BLOQUE A, uno
+por uno. Antes de cada paso dime en 3 lineas que vas a hacer. Al
+terminar cada paso ejecuta las pruebas, actualiza CHANGELOG.md,
+HANDOFF.md y docs/VERSIONS.md, y dame el mensaje de commit. En el
+PASO 2 detente y dime que debo ejecutar en mi PC; yo te pego el
+resultado. No pases al siguiente paso hasta que yo diga "sigue".
+Empieza por el PASO 1.
+"""
+
+----------------------------------------------------------------------
+BLOQUE B - DATOS, ARCHIVOS Y GRABACIONES (PASOS 5 A 8)
+----------------------------------------------------------------------
+
+PASO 5 - Base de datos
+- SQLAlchemy 2 + Alembic sobre SQLite en storage/db/voicelab.db.
+- Tablas (ver seccion 6 del documento original): Project, Dataset,
+  DatasetFile, TrainingRun, VoiceModel, Job, Conversion, AudioAsset,
+  AppSetting. Campos JSON validados con Pydantic.
+- Rutas /v1/projects y /v1/datasets (crear, listar, ver, borrar).
+- Electron expone estas operaciones por IPC.
+Aceptacion: migracion crea la base; los datos sobreviven a reiniciar;
+datos invalidos devuelven error 422 con mensaje claro.
+
+PASO 6 - Almacenamiento de archivos
+- Carpeta de datos configurable (Configuracion), fuera del codigo.
+- Nombres internos unicos (uuid); nunca sobrescribir.
+- En la base se guardan rutas relativas y SHA-256, no el audio.
+- Validar extension Y tipo real del archivo (ffprobe).
+- Limpieza de temp/ que nunca toca datasets, models ni outputs.
+- Funcion central safe_path() contra path traversal, con pruebas.
+Aceptacion: dos archivos con el mismo nombre conviven; la limpieza no
+borra nada permanente.
+
+PASO 7 - Cola de trabajos
+- JobManager en ai-service: ejecuta trabajos en procesos aparte,
+  guarda estado/progreso/etapa/mensaje en la tabla Job, guarda log por
+  trabajo en storage/logs/jobs/<id>.log.
+- GET /v1/jobs/{id}, POST /v1/jobs/{id}/cancel.
+- Un solo trabajo pesado a la vez (configurable).
+- Al reiniciar la app, trabajos "running" huerfanos pasan a "failed"
+  con mensaje explicativo.
+- Trabajo de prueba "sleep" para tests (progreso real 0..100).
+- Componente React "JobStatus" que consulta el estado cada segundo.
+Aceptacion: la interfaz no se congela durante un trabajo; cancelar
+funciona; pytest cubre exito, fallo y cancelacion.
+
+PASO 8 - Subir y revisar grabaciones [TU PRUEBA]
+- Pantalla "Mis proyectos de voz": crear proyecto, crear dataset,
+  arrastrar o elegir varios WAV/MP3/FLAC/M4A.
+- Copiar a storage/datasets/<id>/originals sin tocar el original.
+- POST /v1/audio/analyze: duracion, canales, sample rate, codec, tamano,
+  y avisos: vacio/corrupto, clipping, silencio excesivo, volumen muy
+  bajo o muy alto.
+- Tabla con cada archivo, avisos, boton escuchar y boton quitar.
+- Resumen: minutos totales, archivos aceptados/con avisos/excluidos.
+- Texto de ayuda con las recomendaciones de grabacion (seccion 9 del
+  documento original). Recomendar 10 a 30 minutos de voz limpia, sin
+  presentarlo como garantia.
+Prueba: tu importas al menos 3 grabaciones de formatos distintos y
+confirmas que los datos y avisos tienen sentido.
+Final del bloque: etiqueta git bloque-B.
+
+PROMPT BLOQUE B:
+"""
+Lee .github/copilot-instructions.md, HANDOFF.md y docs/GUIA_COPILOT.txt
+(Seccion C, BLOQUE B). Primero ejecuta todas las pruebas existentes y
+dime si pasan. Luego haz los PASOS 5 a 8 uno por uno, con las mismas
+reglas: explicar antes, probar despues, actualizar CHANGELOG.md y
+HANDOFF.md, darme el commit y esperar mi "sigue". En el PASO 8 dime
+como probarlo yo con mis grabaciones.
+"""
+
+----------------------------------------------------------------------
+BLOQUE C - MOTOR DE CONVERSION Y AMD (PASOS 9 A 12)
+Este es el bloque de mayor riesgo. Si algo no funciona aqui, para y
+pide ayuda antes de seguir.
+----------------------------------------------------------------------
+
+PASO 9 - Instalar Applio aislado [TU PRUEBA]
+- scripts/setup_applio.ps1: clona Applio en engines/applio/runtime en
+  un commit fijado, crea SU propio venv con la version de Python que
+  ese commit requiera, instala sus dependencias en modo CPU primero.
+- Descargar los modelos auxiliares que Applio necesita (extractor de
+  contenido, extractor de pitch RMVPE, preentrenados) SOLO desde las
+  fuentes que el propio Applio usa; anotar URL, licencia y SHA-256 en
+  THIRD_PARTY_NOTICES.md.
+- docs/ENGINE_DECISION.md: por que Applio, licencia del codigo, licencia
+  de pesos, commit, comandos disponibles (salida de "python core.py
+  --help" y de cada subcomando: preprocess, extract, train, index,
+  infer). Copilot NO debe inventar argumentos: debe leerlos del --help
+  real que tu le pegues.
+Prueba: tu ejecutas el script y luego "python core.py --help" dentro del
+venv de Applio, y le pegas la salida a Copilot.
+
+PASO 10 - Adaptador de conversion y primera conversion [TU PRUEBA]
+- ai-service/app/engines/conversion/applio_adapter.py implementando
+  VoiceConversionEngine: inspect_model(), get_capabilities(),
+  convert_audio(). Llama a core.py infer como subproceso con lista de
+  argumentos y el python del venv de Applio.
+- Parametros expuestos (solo los que el --help confirme): cambio de
+  tono, metodo de pitch, intensidad del index, proteccion de
+  consonantes, etc.
+- Modelo de prueba: uno con licencia y permiso claros, o mejor aun,
+  esperar al bloque D y usar uno entrenado por ti. Registrar origen.
+- Conversion lanzada como trabajo de la cola (paso 7) y guardada en
+  la tabla Conversion con parametros, duracion y backend usado.
+Prueba: tu conviertes un audio corto y lo escuchas; confirma que el
+archivo abre fuera de la app y que el original sigue intacto.
+
+PASO 11 - Pantalla "Convertir audio" (version basica)
+- Elegir audio (arrastrar), elegir modelo, ajustar parametros
+  soportados, boton Convertir, estado del trabajo, escuchar original y
+  resultado, abrir carpeta del resultado.
+Aceptacion: la conversion se hace sin usar la consola.
+
+PASO 12 - Aceleracion AMD real [TU PRUEBA]
+- Interfaz ComputeBackend con detect_hardware(),
+  list_supported_backends(), run_diagnostics().
+- Backend CPU siempre disponible como referencia.
+- Investigar con la documentacion del commit fijado de Applio que
+  opciones de AMD en Windows soporta (por ejemplo DirectML o ZLUDA) y
+  probar SOLO la que corresponda al modelo exacto de tu GPU.
+- Medir: misma conversion en CPU y en GPU, tiempos y si el resultado es
+  valido. Guardar en storage/hardware_report.json y docs/HARDWARE_REPORT.md.
+- Configuracion muestra los backends; no se puede elegir uno que fallo.
+Prueba: tu ejecutas el diagnostico y comparas tiempos.
+Si la GPU no funciona: se sigue con CPU (mas lento, pero funciona) y se
+documenta. No bloquea el proyecto.
+Final del bloque: etiqueta git bloque-C.
+
+PROMPT BLOQUE C:
+"""
+Lee .github/copilot-instructions.md, HANDOFF.md, docs/HARDWARE_REPORT.md
+y docs/GUIA_COPILOT.txt (Seccion C, BLOQUE C). Ejecuta las pruebas
+existentes. Vamos con los PASOS 9 a 12. Muy importante: no inventes
+argumentos de linea de comandos de Applio; cuando los necesites, pideme
+que ejecute el --help y te pegue la salida. No descargues pesos sin
+anotar origen, licencia y SHA-256. Cada paso con [TU PRUEBA] requiere
+que yo confirme antes de seguir. Empieza por el PASO 9.
+"""
+
+----------------------------------------------------------------------
+BLOQUE D - ENTRENAR TU PROPIA VOZ (PASOS 13 A 17)
+----------------------------------------------------------------------
+
+PASO 13 - Preparar el dataset
+- Pantalla de revision: escuchar, excluir archivos, ver avisos.
+- Usar el preprocesado de Applio (core.py preprocess) sobre COPIAS en
+  storage/experiments/<id>/. Sample rate elegido entre los que soporte
+  la arquitectura (por ejemplo 40k o 48k segun Applio).
+- Manifiesto JSON: archivos incluidos/excluidos, configuracion, hashes.
+- Reduccion de ruido solo como opcion, nunca automatica.
+Aceptacion: cada segmento se puede rastrear a su original.
+
+PASO 14 - Extraccion de caracteristicas
+- core.py extract como trabajo de la cola, con metodo de pitch y
+  extractor de contenido anotados.
+- No repetir la extraccion si archivos y parametros no cambiaron.
+Aceptacion: termina con un dataset pequeno de prueba y registra errores.
+
+PASO 15 - Entrenamiento [TU PRUEBA]
+- Pantalla Entrenamiento: elegir dataset preparado, nombre del
+  experimento, parametros con valores por defecto seguros (epochs,
+  batch size ajustable segun memoria, frecuencia de guardado).
+- Antes de iniciar, mostrar resumen: minutos, archivos, backend,
+  espacio estimado. La usuaria confirma.
+- core.py train como trabajo de la cola. El progreso se obtiene
+  leyendo el log real (epoch actual / total). Si no se puede leer,
+  mostrar "indeterminado".
+- Cancelar; reanudar desde checkpoint si Applio lo permite.
+Prueba: tu haces un entrenamiento corto de prueba (pocas epochs) y
+luego uno real. La interfaz debe seguir respondiendo.
+
+PASO 16 - Exportar y registrar el modelo
+- Usar el procedimiento oficial de Applio para obtener el modelo de
+  inferencia (.pth) y construir el index (core.py index). No renombrar
+  un checkpoint como si fuera el modelo final.
+- Carpeta storage/models/<id>/ con model.pth, model.index, model.json
+  (metadatos REALES leidos del modelo + SHA-256) y README.txt.
+- Pantalla "Mis modelos": nombre, fecha, motor, estado ready/invalid,
+  probar modelo, borrar con confirmacion.
+Aceptacion: el modelo aparece y se puede cargar en "Convertir audio".
+
+PASO 17 - Prueba de extremo a extremo [TU PRUEBA obligatoria]
+Escenario completo: abrir app -> crear proyecto -> importar grabaciones
+-> preparar -> extraer -> entrenar -> exportar -> ver en Mis modelos ->
+convertir un audio externo con TU modelo -> escuchar -> cerrar y abrir
+la app -> el modelo y el historial siguen ahi -> originales intactos.
+Ademas probar: audio corrupto, modelo invalido, cancelar trabajo, matar
+el proceso Python a mano.
+- Copilot crea tests/integration/ para lo automatizable y
+  docs/INTEGRATION_REPORT.md con tus resultados.
+Si esto no funciona, NO pasar al bloque E.
+Final del bloque: etiqueta git bloque-D. Aqui la FUNCION B ya funciona.
+
+PROMPT BLOQUE D:
+"""
+Lee .github/copilot-instructions.md, HANDOFF.md, docs/ENGINE_DECISION.md
+y docs/GUIA_COPILOT.txt (Seccion C, BLOQUE D). Ejecuta las pruebas
+existentes. Vamos con los PASOS 13 a 17 para que yo pueda entrenar un
+modelo con mi voz. Usa solo comandos de Applio documentados en
+docs/ENGINE_DECISION.md; si falta alguno, pideme el --help. El progreso
+de entrenamiento debe salir del log real. Empieza por el PASO 13.
+"""
+
+----------------------------------------------------------------------
+BLOQUE E - TEXTO A VOZ Y EXPERIENCIA COMPLETA (PASOS 18 A 21)
+----------------------------------------------------------------------
+
+PASO 18 - Motor TTS local [TU PRUEBA]
+- scripts/setup_piper.ps1: instala Piper en engines/piper/ y descarga
+  1 o 2 voces en espanol desde la fuente oficial; registrar licencia de
+  Piper y de cada voz en THIRD_PARTY_NOTICES.md.
+- Adaptador TextToSpeechEngine.synthesize_text(text, voice, settings).
+- Desacoplado de RVC: se puede cambiar de motor sin tocar pantallas.
+Prueba: tu generas una frase en espanol y confirmas que se entiende.
+
+PASO 19 - Texto a voz con TU modelo (FUNCION A) [TU PRUEBA]
+- Pantalla "Texto a voz": texto con contador, voz base, modelo destino,
+  cambio de tono (para acercar voz base y la tuya), Generar.
+- Flujo: Piper -> WAV base -> conversion con tu modelo -> WAV final.
+- Si falla, decir si fallo el TTS o la conversion. Nunca etiquetar como
+  "tu voz" un audio cuya conversion fallo.
+- Textos largos: dividir por frases y unir (preparado para el paso 22).
+Prueba: tu escribes un texto y lo escuchas con tu voz.
+
+PASO 20 - Reproductor, comparacion e historial
+- Reproductor con play/pausa, barra, volumen, alternar original/resultado.
+- Pantalla Historial con filtros por fecha, modelo y tipo (TTS /
+  conversion); repetir con otros parametros; abrir carpeta; borrar
+  registro con confirmacion sin borrar el modelo.
+
+PASO 21 - Exportacion, perfiles y pulido
+- Exportar WAV, MP3 y FLAC (via FFmpeg) con nombre elegido.
+- Perfiles de parametros guardables.
+- Estados vacio/cargando/error/exito en todas las pantallas.
+- Aviso de poco espacio en disco. Accesibilidad basica.
+- Pantalla Inicio: estado de servicios, backend, ultimo modelo,
+  ultimas conversiones, acceso rapido a crear proyecto.
+Final del bloque: etiqueta git bloque-E. Aqui las DOS funciones operan.
+
+PROMPT BLOQUE E:
+"""
+Lee .github/copilot-instructions.md, HANDOFF.md, docs/INTEGRATION_REPORT.md
+y docs/GUIA_COPILOT.txt (Seccion C, BLOQUE E). Confirma primero que la
+prueba de extremo a extremo del PASO 17 esta aprobada en HANDOFF.md; si
+no, detente y avisame. Luego haz los PASOS 18 a 21. Revisa licencias
+antes de descargar voces. Empieza por el PASO 18.
+"""
+
+----------------------------------------------------------------------
+BLOQUE F - CALIDAD, SEGURIDAD E INSTALADOR (PASOS 22 A 25)
+----------------------------------------------------------------------
+
+PASO 22 - Audios largos y lotes
+- Limite configurable de duracion/tamano.
+- Segmentar con solapamiento, convertir por partes, unir con crossfade.
+- Progreso por segmento; si falla un segmento, no presentar el
+  resultado incompleto como correcto.
+- Cola de conversion por lotes.
+Prueba: audios de 10 s, 2 min y 15 min.
+
+PASO 23 - Seguridad, privacidad y respaldo
+- Pruebas de rutas maliciosas y archivos invalidos.
+- Confirmar que nada escucha fuera de 127.0.0.1 y que el token se exige.
+- Subprocesos siempre con lista de argumentos.
+- Backup y restauracion de la base de datos y metadatos.
+- Exportar/importar un modelo como paquete .zip con manifiesto.
+- Opcion "Borrar todos mis datos" con doble confirmacion.
+
+PASO 24 - Instalador para Windows [TU PRUEBA]
+- electron-builder con instalador NSIS.
+- Asistente de primer inicio: elegir carpeta de datos, comprobar
+  FFmpeg, instalar los entornos de Python/Applio/Piper (descarga desde
+  fuentes oficiales, no se empaquetan pesos sin permiso), diagnostico
+  de GPU.
+- Actualizar no borra datos; desinstalar pregunta si conservarlos.
+Prueba: instalar en un usuario de Windows nuevo (o una maquina
+virtual), abrir, actualizar y desinstalar.
+
+PASO 25 - Prueba final y version 1.0 [TU PRUEBA]
+- Ejecutar todas las pruebas automaticas.
+- Repetir los dos flujos completos (A y B) con la app instalada.
+- docs/MANUAL_USUARIO.md, docs/INSTALACION_Y_PROBLEMAS.md, notas de
+  version con limitaciones conocidas (sobre todo de AMD).
+- docs/QUALITY_REPORT.md: mismos audios de prueba (no usados en el
+  entrenamiento), mismos parametros, notas de inteligibilidad,
+  artefactos y tiempos CPU vs GPU.
+- Etiqueta git v1.0.0.
+Final del bloque: etiqueta git bloque-F.
+
+PROMPT BLOQUE F:
+"""
+Lee .github/copilot-instructions.md, HANDOFF.md y docs/GUIA_COPILOT.txt
+(Seccion C, BLOQUE F). Ejecuta todas las pruebas existentes y reporta.
+Vamos con los PASOS 22 a 25. En el instalador no incluyas pesos de
+modelos sin permiso de redistribucion. Empieza por el PASO 22.
+"""
+
+======================================================================
+SECCION D - PLANTILLA DE HANDOFF.md
+======================================================================
+
+# HANDOFF - estado real de Voice Lab
+Ultimo bloque/paso completado:
+Commit / etiqueta:
+Fecha:
+
+## Mi equipo
+Windows: | CPU: | GPU: | VRAM: | Driver AMD: | Backend validado:
+
+## Que funciona de verdad (probado)
+-
+## Que esta simulado o pendiente
+-
+## Como instalar y ejecutar (comandos exactos)
+-
+## Pruebas ejecutadas y resultado
+| Prueba | Comando | Resultado |
+## Errores conocidos
+-
+## Motores y pesos externos (version, URL, licencia)
+-
+## Siguiente paso
+Continuar desde el PASO NN.
+
+======================================================================
+SECCION E - PROMPTS UTILES PARA CUALQUIER MOMENTO
+======================================================================
+
+Paso a paso dentro de un bloque:
+  "sigue con el siguiente paso"
+
+Cuando algo falla:
+  "Fallo esto: [pega el error completo]. No cambies nada todavia:
+   explicame la causa probable y propon la correccion minima."
+
+Cuando Copilot dice que termino pero dudas:
+  "Muestrame la salida real de las pruebas que ejecutaste para este
+   paso. Si no ejecutaste alguna, ejecutala ahora."
+
+Para retomar otro dia (chat nuevo):
+  "Lee .github/copilot-instructions.md y HANDOFF.md. Dime en que paso
+   vamos, ejecuta las pruebas y dime si pasan. No escribas codigo aun."
+
+Antes de cada commit:
+  "Revisa que no haya audios, modelos, venvs ni secretos en los
+   cambios y que CHANGELOG.md y HANDOFF.md esten actualizados."
+
+======================================================================
+FIN DE LA GUIA
+======================================================================

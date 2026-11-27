@@ -1,0 +1,1572 @@
+VOICE LAB
+DOCUMENTO MAESTRO DE DESARROLLO POR MODULOS
+Version: 1.0
+Fecha: 23-11-2026
+Plataforma objetivo: Windows de escritorio
+Hardware objetivo: GPU AMD (modelo exacto pendiente de detectar)
+Modalidades principales:
+  A. Texto a voz usando el modelo de voz entrenado por el usuario.
+  B. Conversion de un audio externo para que suene con el modelo de voz entrenado.
+
+======================================================================
+0. PROPOSITO Y REGLAS DE TRABAJO
+======================================================================
+
+Este documento define un plan de 30 pasos para construir Voice Lab. Cada
+grupo de cinco pasos forma un paquete de trabajo que puede desarrollar una
+persona diferente. La persona que recibe el proyecto debe poder abrir el ZIP,
+leer este documento y continuar sin depender de explicaciones verbales.
+
+El proyecto NO debe considerarse terminado porque la interfaz se vea bien.
+Cada paso tiene entregables y criterios de aceptacion verificables. No se
+debe avanzar si los criterios del paso actual no se cumplen.
+
+IMPORTANTE: RVC es un motor de conversion de voz, no un sistema completo de
+texto a voz. Para la funcion de texto a voz se usara este flujo:
+
+  texto escrito
+      -> motor TTS que genera voz hablada
+      -> motor de conversion que adapta esa voz al modelo del usuario
+      -> archivo de audio final
+
+Para convertir un audio externo:
+
+  audio externo
+      -> preparacion y analisis
+      -> motor de conversion RVC-compatible
+      -> archivo de audio con el timbre del modelo seleccionado
+
+El contenido verbal del audio original debe conservarse en la conversion,
+aunque la calidad final depende del audio de entrada, el modelo y los
+parametros. La conversion de voz no es transcripcion ni traduccion.
+
+REGLAS OBLIGATORIAS:
+1. Usar solamente grabaciones propias o grabaciones cuyo uso este autorizado.
+2. No subir grabaciones ni modelos a servicios externos sin consentimiento.
+3. Mantener los archivos originales; el procesamiento se realiza sobre copias.
+4. No guardar claves, tokens ni datos personales en el repositorio.
+5. No descargar pesos de modelos sin comprobar su origen, licencia y uso
+   permitido.
+6. No asumir que una GPU AMD es compatible por pertenecer a una serie.
+   Detectar el modelo exacto y validar cada backend.
+7. No mezclar dependencias de CUDA, DirectML y ROCm en un mismo entorno
+   Python sin una prueba especifica. Mantener entornos separados cuando sea
+   necesario.
+8. No cambiar versiones de motores o dependencias sin registrar el cambio,
+   probarlo y actualizar la documentacion.
+9. No borrar modelos, datasets o resultados al actualizar la aplicacion.
+10. No presentar como progreso real una barra inventada: el progreso debe
+    proceder del proceso de entrenamiento/conversion o indicar claramente
+    que es indeterminado.
+
+======================================================================
+1. PRODUCTO FINAL Y ALCANCE
+======================================================================
+
+Voice Lab sera una aplicacion de escritorio local para Windows, construida
+con Electron, React y TypeScript. La logica de administracion se ejecutara
+en Node.js. El procesamiento de IA se ejecutara en Python mediante FastAPI
+y procesos de trabajo independientes.
+
+FUNCIONES INCLUIDAS EN LA VERSION OBJETIVO:
+- Crear proyectos de voz.
+- Importar varias grabaciones de voz del usuario.
+- Validar formato, duracion, canales, frecuencia, clipping, silencios y
+  problemas evidentes de ruido.
+- Preparar un dataset sin modificar los originales.
+- Entrenar un modelo de conversion de voz.
+- Guardar checkpoints y exportar un modelo utilizable para inferencia.
+- Registrar el modelo y sus metadatos.
+- Importar archivos WAV, MP3, FLAC y M4A para conversion.
+- Seleccionar el modelo de voz destino.
+- Ajustar los parametros que el motor seleccionado soporte.
+- Convertir el audio conservando el contenido hablado.
+- Escribir texto y generar voz mediante TTS mas conversion al modelo destino.
+- Escuchar original y resultado.
+- Descargar/exportar resultados.
+- Consultar historial y repetir una conversion con otros parametros.
+- Trabajar sin cuenta ni conexion a internet una vez instaladas las
+  dependencias y descargados legalmente los modelos necesarios.
+
+FUERA DEL ALCANCE INICIAL:
+- Clonacion de voces de terceros sin permiso.
+- Servicio web multiusuario.
+- Aplicacion movil.
+- Conversacion en tiempo real o cambio de voz en llamadas.
+- Separacion avanzada de canciones e instrumentos.
+- Entrenamiento de un modelo fundacional desde cero.
+- Promesa de calidad identica a la voz real en todos los audios.
+
+La separacion de voz e instrumentos para canciones puede ser una extension
+posterior. No debe retrasar la primera version de conversion de voz hablada.
+
+======================================================================
+2. ARQUITECTURA TECNICA
+======================================================================
+
+2.1 Aplicacion de escritorio
+- Electron: ventanas, ciclo de vida, instalador y comunicacion segura con
+  procesos locales.
+- React + TypeScript: interfaz de usuario.
+- Node.js: coordinacion local, operaciones de archivos permitidas, API de
+  aplicacion y acceso a la base de datos.
+- Electron IPC: comunicacion entre la interfaz y el proceso principal.
+- No exponer Node.js directamente al navegador. Usar preload con una API
+  limitada y validada.
+
+2.2 Servicio de aplicacion
+- Node.js + Express: API local de la aplicacion.
+- Prisma ORM + SQLite: proyectos, datasets, modelos, trabajos e historial.
+- Validar todas las rutas y entradas.
+- El servidor debe escuchar solamente en localhost/127.0.0.1.
+- Generar un token de sesion local aleatorio por ejecucion y exigirlo en
+  las llamadas internas cuando corresponda.
+
+2.3 Servicio de IA
+- Python + FastAPI: API local de procesamiento.
+- Pydantic para validar solicitudes.
+- Un gestor de trabajos para entrenamiento, preparacion, TTS y conversion.
+- Los trabajos largos deben ejecutarse fuera del hilo de la API.
+- El servicio debe devolver un identificador de trabajo y permitir consultar
+  estado, logs, resultado y cancelacion segura.
+
+2.4 Motores intercambiables
+Crear interfaces/adaptadores para no acoplar toda la aplicacion a un motor:
+
+  VoiceConversionEngine
+    - inspect_model()
+    - convert_audio()
+    - get_capabilities()
+
+  VoiceTrainingEngine
+    - validate_dataset()
+    - prepare_dataset()
+    - train()
+    - export_model()
+
+  TextToSpeechEngine
+    - synthesize_text()
+
+  ComputeBackend
+    - detect_hardware()
+    - list_supported_backends()
+    - run_diagnostics()
+
+Primer candidato de conversion/entrenamiento: RVC o una distribucion
+compatible y mantenida, evaluando tambien Applio como referencia funcional.
+No integrar a ciegas una interfaz completa de terceros. Integrar el motor
+mediante un adaptador y comandos/API documentados, fijando una version o
+commit probado.
+
+TTS: crear un adaptador independiente. Evaluar primero un motor local que
+admita español y tenga licencia adecuada. F5-TTS es candidato experimental,
+pero el codigo y los pesos preentrenados pueden tener licencias diferentes;
+no asumir que una licencia MIT del codigo permite cualquier uso de los
+pesos. El TTS inicial solo necesita generar una voz base que despues se
+convierte al modelo del usuario.
+
+2.5 AMD: estrategia de compatibilidad
+- Primera comprobacion: identificar modelo exacto de GPU, VRAM, driver,
+  sistema operativo y version de Windows.
+- Probar primero el motor en CPU para tener una referencia funcional.
+- Probar DirectML solo en componentes que tengan soporte real.
+- Evaluar ROCm en Linux unicamente si el modelo exacto de GPU y la version
+  de ROCm aparecen en la matriz oficial de compatibilidad.
+- No prometer entrenamiento acelerado por AMD en Windows hasta medirlo.
+- Si el entrenamiento no es viable en la GPU local, permitir CPU como
+  respaldo y documentar tiempos/limitaciones. La arquitectura debe poder
+  incorporar en el futuro un entorno Linux compatible sin cambiar la UI.
+
+2.6 Herramientas auxiliares
+- FFmpeg: lectura, conversion, remuestreo y exportacion de audio.
+- SQLite: persistencia local.
+- Prisma: esquema y migraciones de datos.
+- Vitest o Jest: pruebas TypeScript.
+- Pytest: pruebas Python.
+- Playwright: pruebas de interfaz cuando sea necesario.
+- Git: control de versiones.
+- Git LFS o almacenamiento externo local documentado para archivos grandes;
+  no subir datasets ni modelos privados al repositorio.
+
+======================================================================
+3. ESTRUCTURA BASE DEL REPOSITORIO
+======================================================================
+
+voice-lab/
+  desktop/
+    electron/
+      main.ts
+      preload.ts
+      ipc/
+    src/
+      app/
+      components/
+      pages/
+        Dashboard/
+        Datasets/
+        Training/
+        Models/
+        TextToSpeech/
+        Conversion/
+        History/
+        Settings/
+      services/
+      hooks/
+      types/
+    package.json
+  node-service/
+    src/
+      routes/
+      services/
+      middleware/
+      database/
+      jobs/
+    prisma/
+      schema.prisma
+      migrations/
+    package.json
+  ai-service/
+    app/
+      main.py
+      api/
+      schemas/
+      services/
+      jobs/
+      engines/
+        conversion/
+        training/
+        tts/
+      hardware/
+      audio/
+    tests/
+    requirements/
+  storage/
+    datasets/
+    experiments/
+    models/
+    inputs/
+    outputs/
+    temp/
+    logs/
+  scripts/
+  docs/
+  tests/
+  .gitignore
+  README.md
+  CHANGELOG.md
+
+La carpeta storage debe estar fuera de la carpeta de codigo cuando se instale
+la aplicacion. En desarrollo se puede usar una ruta local configurable.
+Nunca guardar los archivos del usuario dentro de una carpeta que se borre
+al actualizar o reinstalar el programa.
+
+======================================================================
+4. CONTRATO DE ENTREGA ENTRE PERSONAS
+======================================================================
+
+El proyecto se dividira en seis paquetes. Cada paquete contiene cinco pasos.
+
+PAQUETE 1: pasos 01-05
+PAQUETE 2: pasos 06-10
+PAQUETE 3: pasos 11-15
+PAQUETE 4: pasos 16-20
+PAQUETE 5: pasos 21-25
+PAQUETE 6: pasos 26-30
+
+Cada persona debe recibir:
+- Un ZIP con el codigo completo hasta el paso anterior.
+- Este documento de especificacion.
+- Un archivo HANDOFF.md con el estado real del proyecto.
+- Un archivo CHANGELOG.md actualizado.
+- Un archivo TEST-REPORT.md con comandos ejecutados y resultados.
+- Un archivo NEXT-STEPS.md indicando el primer paso pendiente.
+- Un archivo .env.example sin secretos.
+- La version exacta de Node, Python y dependencias utilizada.
+
+Cada ZIP debe incluir el codigo fuente y archivos pequenos necesarios para
+reproducir el proyecto. No incluir automaticamente datasets privados,
+grabaciones, modelos de cientos de MB, caches, entornos virtuales ni
+node_modules. Si se necesita un modelo para probar, documentar su origen,
+licencia, hash y procedimiento de descarga. Nunca incluir un modelo sin
+permiso de redistribucion.
+
+FORMATO OBLIGATORIO DE HANDOFF.md:
+- Paquete y pasos completados.
+- Commit Git de referencia.
+- Funciones que ya operan.
+- Funciones simuladas o pendientes.
+- Comandos para instalar y ejecutar.
+- Variables de entorno necesarias.
+- Pruebas ejecutadas y resultado.
+- Errores conocidos.
+- Archivos/carpetas importantes.
+- Primer paso que debe realizar la siguiente persona.
+- Criterios que NO deben darse por cumplidos.
+
+REGLA DE CONTINUIDAD:
+La persona que recibe el ZIP debe primero descomprimirlo, leer HANDOFF.md,
+leer este documento desde el paso siguiente y ejecutar las pruebas existentes.
+No debe reescribir modulos funcionales por preferencia personal. Si necesita
+cambiar una decision arquitectonica, debe justificarla en una propuesta,
+esperar aprobacion y documentar migracion y pruebas.
+
+Cada paquete debe terminar con:
+1. Codigo ejecutable.
+2. Pruebas automatizadas relevantes.
+3. Prueba manual descrita.
+4. Capturas o logs de evidencia cuando aporten valor.
+5. README actualizado.
+6. HANDOFF.md para el siguiente equipo.
+7. ZIP con nombre:
+   VoiceLab_Paquete_NN_Pasos_XX-YY.zip
+
+======================================================================
+5. PLAN DETALLADO DE 30 PASOS
+======================================================================
+
+----------------------------------------------------------------------
+PAQUETE 1 - FUNDACION DEL PROYECTO (PASOS 01 A 05)
+----------------------------------------------------------------------
+
+PASO 01 - AUDITORIA DEL EQUIPO Y COMPATIBILIDAD AMD
+
+Objetivo:
+Conocer las capacidades reales de la computadora antes de instalar motores
+de IA o elegir una ruta de aceleracion.
+
+Tareas:
+1. Registrar version de Windows y arquitectura del sistema.
+2. Identificar modelo exacto de CPU.
+3. Identificar modelo exacto de GPU AMD.
+4. Registrar VRAM dedicada y memoria compartida.
+5. Registrar RAM total y espacio libre en disco.
+6. Registrar version del driver AMD.
+7. Comprobar si Python puede detectar los dispositivos disponibles.
+8. Consultar las matrices oficiales de compatibilidad del backend candidato.
+9. Crear una tabla con CPU, DirectML y ROCm: compatible, no compatible o
+   pendiente de prueba.
+10. No instalar aun dependencias pesadas de entrenamiento.
+
+Archivos:
+docs/HARDWARE_REPORT.md
+scripts/diagnose_hardware.ps1
+ai-service/app/hardware/
+
+Aceptacion:
+- El informe identifica el modelo exacto de GPU y su VRAM.
+- Se registra la version de Windows y driver.
+- No se declara compatible un backend sin evidencia.
+- Se define un modo inicial seguro: CPU si no existe aceleracion validada.
+
+Prueba:
+Ejecutar el script y comprobar que genera HARDWARE_REPORT.md sin errores.
+
+PASO 02 - CREAR REPOSITORIO Y ESTRUCTURA
+
+Objetivo:
+Crear la base organizada que usaran todas las personas.
+
+Tareas:
+1. Crear repositorio Git llamado voice-lab.
+2. Crear las carpetas descritas en la seccion 3.
+3. Crear README.md en español.
+4. Crear CHANGELOG.md.
+5. Crear .gitignore para node_modules, venv, caches, logs privados,
+   datasets, modelos, audios y archivos temporales.
+6. Crear .env.example sin valores secretos.
+7. Definir convencion de ramas: main y feature/nombre-descriptivo.
+8. Definir mensajes de commit claros.
+9. Crear LICENSE del codigo propio solo despues de decidir la licencia.
+10. Documentar que las licencias de motores y pesos externos son separadas.
+
+Aceptacion:
+- El repositorio tiene la estructura completa.
+- Git no detecta archivos de audio privados, modelos ni entornos virtuales.
+- README explica objetivo, alcance y estructura.
+
+Prueba:
+Clonar el repositorio en otra carpeta y verificar que la estructura se
+reproduce correctamente.
+
+PASO 03 - CONFIGURAR NODE.JS, TYPESCRIPT Y REACT
+
+Objetivo:
+Preparar el entorno de desarrollo de la interfaz.
+
+Tareas:
+1. Instalar una version LTS de Node.js compatible con Electron.
+2. Crear el proyecto React + TypeScript con una herramienta mantenida.
+3. Configurar ESLint y Prettier.
+4. Configurar scripts npm: dev, build, lint y test.
+5. Crear una pantalla inicial con nombre Voice Lab.
+6. Crear rutas o navegacion vacia para Dashboard, Datasets, Training,
+   Models, TextToSpeech, Conversion, History y Settings.
+7. Definir un sistema de estilos y componentes reutilizables.
+8. No implementar aun operaciones reales de audio.
+9. Documentar las versiones exactas en package-lock.json.
+10. Verificar que el proyecto compila.
+
+Archivos:
+desktop/src/
+desktop/package.json
+desktop/tsconfig.json
+
+Aceptacion:
+- npm run dev abre la interfaz.
+- npm run build termina sin errores.
+- npm run lint no reporta errores bloqueantes.
+- La navegacion entre pantallas funciona aunque esten vacias.
+
+PASO 04 - INTEGRAR ELECTRON DE FORMA SEGURA
+
+Objetivo:
+Convertir la interfaz web en una aplicacion de escritorio.
+
+Tareas:
+1. Instalar Electron y herramienta de empaquetado mantenida.
+2. Crear electron/main.ts.
+3. Crear electron/preload.ts.
+4. Configurar contextIsolation=true.
+5. Mantener nodeIntegration=false en el renderer.
+6. Exponer por preload solo funciones IPC necesarias.
+7. Configurar apertura de ventana y cierre correcto.
+8. Configurar icono temporal y nombre de aplicacion.
+9. Probar apertura, cierre y recarga en modo desarrollo.
+10. Documentar permisos y limites de IPC.
+
+Aceptacion:
+- Voice Lab abre en una ventana de escritorio.
+- El renderer no tiene acceso directo a Node.
+- La aplicacion cierra sin procesos Electron colgados.
+- No se habilitan permisos innecesarios.
+
+PASO 05 - DEFINIR CONTRATOS, CONFIGURACION Y PRIMERA ENTREGA
+
+Objetivo:
+Establecer como se comunicaran las partes antes de desarrollarlas.
+
+Tareas:
+1. Definir tipos TypeScript compartidos para Model, Dataset, Job y Conversion.
+2. Definir respuestas de API con formato consistente.
+3. Definir codigos de error y mensajes.
+4. Definir configuracion de rutas de almacenamiento.
+5. Crear un archivo de arquitectura docs/ARCHITECTURE.md.
+6. Crear HANDOFF.md y TEST-REPORT.md.
+7. Crear una prueba que abra la app y verifique la pantalla inicial.
+8. Ejecutar build, lint y pruebas.
+9. Crear commit etiquetado como milestone-01.
+10. Crear ZIP del paquete 1.
+
+Aceptacion del PAQUETE 1:
+- La aplicacion Electron abre.
+- React navega por las pantallas.
+- La estructura del repositorio esta documentada.
+- El informe AMD existe.
+- El ZIP contiene codigo, documentacion y pruebas, sin archivos privados.
+- Una persona nueva puede seguir README para ejecutar la aplicacion.
+
+----------------------------------------------------------------------
+PAQUETE 2 - SERVICIOS, BASE DE DATOS Y DATASETS (PASOS 06 A 10)
+----------------------------------------------------------------------
+
+PASO 06 - CREAR SERVICIO NODE Y BASE DE DATOS
+
+Objetivo:
+Crear el servicio local que administra los datos de Voice Lab.
+
+Tareas:
+1. Crear node-service con Express y TypeScript.
+2. Configurar Prisma con SQLite.
+3. Definir tablas:
+   Project, Dataset, DatasetFile, VoiceModel, TrainingRun, Job,
+   Conversion, AudioAsset y AppSetting.
+4. Definir relaciones y claves.
+5. Crear migracion inicial.
+6. Crear servicio para consultar y modificar registros.
+7. Configurar rutas de API versionadas bajo /api/v1.
+8. Escuchar solo en localhost.
+9. Validar datos de entrada.
+10. Crear pruebas CRUD basicas.
+
+Aceptacion:
+- La base SQLite se crea mediante migracion.
+- Se puede crear y consultar un proyecto de voz.
+- Reiniciar el servicio conserva los datos.
+- Las rutas rechazan datos invalidos.
+
+PASO 07 - CREAR SERVICIO PYTHON Y API FASTAPI
+
+Objetivo:
+Crear el servicio separado que ejecutara las operaciones de IA.
+
+Tareas:
+1. Crear entorno virtual Python exclusivo para ai-service.
+2. Crear FastAPI con endpoint GET /health.
+3. Crear endpoint GET /diagnostics.
+4. Crear esquemas Pydantic para solicitudes y respuestas.
+5. Configurar logs estructurados.
+6. Configurar CORS solo para el origen local necesario o evitar CORS si
+   toda comunicacion pasa por el proceso principal.
+7. Configurar puerto local configurable.
+8. Crear cierre controlado del servicio.
+9. Crear pruebas Pytest.
+10. Documentar instalacion y arranque.
+
+Aceptacion:
+- GET /health devuelve estado correcto.
+- GET /diagnostics devuelve version de Python y capacidades detectadas.
+- El servicio no escucha en interfaces publicas.
+- Las pruebas pasan.
+
+PASO 08 - COMUNICACION ENTRE ELECTRON, NODE Y PYTHON
+
+Objetivo:
+Conectar las tres capas sin acoplarlas.
+
+Tareas:
+1. Crear servicio Node para iniciar y detener el proceso Python.
+2. Comprobar que el proceso no se inicia dos veces.
+3. Esperar health check antes de declarar servicio disponible.
+4. Definir timeout y manejo de caidas.
+5. Crear cliente HTTP interno desde Node hacia FastAPI.
+6. Exponer a React solo operaciones permitidas mediante IPC.
+7. Validar rutas de archivos antes de enviarlas al motor.
+8. Registrar logs de inicio y cierre.
+9. Probar que un fallo de Python no cierre Electron.
+10. Documentar flujo de comunicacion.
+
+Aceptacion:
+- Al abrir Voice Lab se inicia el servicio local.
+- La interfaz muestra si el motor esta disponible.
+- Si Python falla, se muestra un error entendible.
+- Al cerrar la app se detienen los procesos hijos.
+
+PASO 09 - ALMACENAMIENTO LOCAL Y GESTION DE ARCHIVOS
+
+Objetivo:
+Definir donde se guardan los audios, modelos y resultados.
+
+Tareas:
+1. Crear directorio de datos de usuario fuera del directorio de instalacion.
+2. Crear subcarpetas datasets, experiments, models, inputs, outputs,
+   temp y logs.
+3. Implementar generacion de nombres internos unicos.
+4. Evitar sobrescribir archivos existentes.
+5. Registrar metadatos y rutas relativas en SQLite.
+6. Crear limpieza de temporales con reglas seguras.
+7. No borrar originales al limpiar temporales.
+8. Crear validacion de extension y tipo real del archivo.
+9. Limitar tamanos y espacio requerido configurable.
+10. Crear pruebas de lectura, escritura y permisos.
+
+Aceptacion:
+- Los datos sobreviven a una actualizacion de la aplicacion.
+- Un archivo no sobrescribe otro por tener el mismo nombre.
+- La limpieza no borra datasets, modelos ni resultados permanentes.
+
+PASO 10 - IMPORTAR Y VALIDAR GRABACIONES DE VOZ
+
+Objetivo:
+Permitir que el usuario cree un dataset con sus propias grabaciones.
+
+Tareas:
+1. Crear pantalla Datasets.
+2. Permitir crear un proyecto de voz con nombre y descripcion.
+3. Permitir seleccionar multiples archivos WAV, MP3, FLAC y M4A.
+4. Copiar los archivos a la carpeta del dataset sin alterar originales.
+5. Leer metadatos con FFmpeg/ffprobe.
+6. Mostrar duracion, canales, sample rate, codec y tamano.
+7. Detectar archivos vacios, corruptos o sin audio.
+8. Detectar clipping, silencios excesivos y niveles anormales como avisos.
+9. Permitir quitar un archivo del dataset sin borrar el original importado
+   fuera de la carpeta administrada.
+10. Guardar estado de validacion en SQLite.
+
+Aceptacion del PAQUETE 2:
+- Se crea un proyecto de voz.
+- Se importan varios formatos.
+- La aplicacion muestra metadatos y advertencias.
+- Los originales no se modifican.
+- Los datos se conservan al reiniciar.
+- Una prueba manual importa al menos tres archivos de formatos diferentes.
+
+----------------------------------------------------------------------
+PAQUETE 3 - AUDIO, HARDWARE Y MOTOR DE CONVERSION (PASOS 11 A 15)
+----------------------------------------------------------------------
+
+PASO 11 - PREPROCESAMIENTO DE AUDIO
+
+Objetivo:
+Crear una capa comun de audio que puedan usar entrenamiento, TTS y conversion.
+
+Tareas:
+1. Implementar lectura de audio mediante FFmpeg.
+2. Crear conversion a WAV temporal cuando el motor lo requiera.
+3. Implementar conversion mono/estereo configurable.
+4. Implementar remuestreo sin asumir una frecuencia universal.
+5. Normalizar niveles solo cuando se solicite y conservar copia original.
+6. Detectar clipping y silencios.
+7. Implementar segmentacion por silencios configurable.
+8. Evitar cortes que destruyan fonemas; permitir solapamiento entre segmentos.
+9. Unir segmentos con transiciones suaves cuando sea necesario.
+10. Crear pruebas con audios cortos, largos, mono y estereo.
+
+Aceptacion:
+- El audio de entrada se procesa sin alterar el original.
+- Los metadatos de salida coinciden con la configuracion solicitada.
+- Los segmentos pueden reconstruirse sin saltos evidentes en una prueba
+  controlada.
+
+PASO 12 - DIAGNOSTICO REAL DE CPU Y GPU AMD
+
+Objetivo:
+Seleccionar un backend sin suposiciones.
+
+Tareas:
+1. Implementar deteccion de CPU, RAM, GPU y VRAM.
+2. Detectar versiones de driver y librerias relevantes.
+3. Crear interfaz ComputeBackend.
+4. Implementar backend CPU de referencia.
+5. Probar DirectML en una operacion compatible y medir resultado.
+6. Evaluar ROCm solo en un sistema compatible y con GPU incluida en la
+   matriz oficial de AMD.
+7. Guardar el resultado de cada prueba en hardware_report.json.
+8. Mostrar capacidades y limitaciones en Settings.
+9. No permitir seleccionar un backend que haya fallado el diagnostico.
+10. Documentar como repetir las pruebas despues de actualizar drivers.
+
+Aceptacion:
+- La app identifica el hardware.
+- El backend CPU funciona.
+- Cada backend acelerado aparece como disponible solo despues de una prueba.
+- No se informa GPU activa si el calculo se realizo en CPU.
+
+PASO 13 - EVALUAR E INTEGRAR EL MOTOR RVC-COMPATIBLE
+
+Objetivo:
+Seleccionar una version concreta del motor de conversion.
+
+Tareas:
+1. Evaluar el repositorio RVC original y Applio como implementacion RVC
+   con flujos de entrenamiento y conversion.
+2. Comparar licencia del codigo, licencia de pesos y dependencias.
+3. Revisar requisitos de Python y PyTorch.
+4. Revisar opciones reales para AMD en Windows y Linux.
+5. Ejecutar instalacion aislada en un entorno de prueba.
+6. Registrar version o commit exacto.
+7. Crear adaptador VoiceConversionEngine.
+8. Crear metodo get_capabilities() que informe formatos, parametros,
+   arquitectura y backend.
+9. No copiar la interfaz del proyecto tercero dentro de Voice Lab.
+10. Documentar decision en docs/ENGINE_DECISION.md.
+
+Aceptacion:
+- Existe un motor seleccionado con version fijada.
+- La licencia y procedencia estan documentadas.
+- El motor puede cargarse desde un proceso controlado.
+- La app puede informar si el motor no esta disponible.
+
+PASO 14 - PRIMERA CONVERSION CON MODELO DE PRUEBA
+
+Objetivo:
+Conseguir una conversion real antes de implementar entrenamiento propio.
+
+Tareas:
+1. Obtener un modelo de prueba con licencia y permiso de uso claros.
+2. Registrar origen, licencia, version y hash del modelo.
+3. Inspeccionar metadatos y compatibilidad.
+4. Importar un audio de voz corto.
+5. Ejecutar conversion mediante el adaptador.
+6. Guardar logs y parametros.
+7. Medir duracion de procesamiento.
+8. Comparar audio original y resultado.
+9. Probar CPU y backend acelerado solo si fue validado.
+10. No usar voces de terceros sin permiso.
+
+Aceptacion:
+- Se genera un archivo convertido reproducible.
+- El modelo y su index, si corresponde, son compatibles.
+- La app conserva el archivo original.
+- El resultado puede escucharse y abrirse fuera de Voice Lab.
+
+PASO 15 - API DE CONVERSION Y COLA DE TRABAJOS
+
+Objetivo:
+Convertir la prueba aislada en una funcion utilizable desde la interfaz.
+
+Tareas:
+1. Crear POST /api/v1/conversions.
+2. Recibir ruta o identificador de audio, modelo y parametros validados.
+3. Crear un Job con estado queued.
+4. Ejecutar conversion en un worker independiente.
+5. Actualizar estados queued, running, succeeded, failed y cancelled.
+6. Crear GET /api/v1/jobs/{job_id}.
+7. Crear GET /api/v1/conversions/{id}.
+8. Implementar cancelacion segura cuando el motor lo permita.
+9. Guardar resultado y metadatos en SQLite.
+10. Crear pruebas de exito, error y archivo invalido.
+
+Aceptacion del PAQUETE 3:
+- Se puede convertir un audio de prueba desde una solicitud API.
+- El proceso no bloquea FastAPI.
+- Se puede consultar progreso/estado.
+- El resultado queda registrado.
+- Se documenta el backend realmente utilizado.
+
+----------------------------------------------------------------------
+PAQUETE 4 - ENTRENAMIENTO PERSONALIZADO E INTEGRACION (PASOS 16 A 20)
+----------------------------------------------------------------------
+
+PASO 16 - PREPARACION DEL DATASET PARA ENTRENAMIENTO
+
+Objetivo:
+Transformar las grabaciones importadas en un dataset compatible con el motor.
+
+Tareas:
+1. Crear pantalla de revision del dataset.
+2. Mostrar forma de onda o una vista simple de cada grabacion.
+3. Permitir escuchar cada archivo.
+4. Permitir excluir archivos defectuosos.
+5. Generar copias de trabajo en el formato exigido por el motor.
+6. Aplicar sample rate y canales requeridos por la arquitectura elegida.
+7. Segmentar grabaciones segun las reglas del motor.
+8. Guardar manifiesto de archivos incluidos y excluidos.
+9. Guardar configuracion de preparacion para reproducibilidad.
+10. No aplicar denoising agresivo automaticamente; mostrarlo como opcion.
+
+Aceptacion:
+- Se genera un dataset preparado.
+- Cada segmento puede rastrearse hasta su archivo original.
+- El manifiesto permite repetir la preparacion.
+- Los archivos originales siguen intactos.
+
+PASO 17 - PIPELINE DE EXTRACCION DE CARACTERISTICAS
+
+Objetivo:
+Ejecutar las etapas previas al entrenamiento que requiera RVC.
+
+Tareas:
+1. Integrar el extractor de contenido/embeddings requerido por la version
+   seleccionada.
+2. Integrar extraccion F0/pitch cuando el modelo use esa informacion.
+3. Comprobar que los modelos auxiliares necesarios existen y tienen licencia.
+4. Verificar sample rate y dimensiones de tensores.
+5. Ejecutar extraccion por lotes.
+6. Guardar resultados en carpeta de experimento.
+7. Registrar duracion, errores y archivos procesados.
+8. Permitir reanudar una extraccion interrumpida si el motor lo soporta.
+9. Evitar recalcular caracteristicas si los archivos y parametros no cambiaron.
+10. Crear pruebas con un dataset pequeno.
+
+Aceptacion:
+- Se completa la extraccion para el dataset de prueba.
+- No hay archivos faltantes sin reportar.
+- Se guardan metadatos suficientes para reproducir la etapa.
+
+PASO 18 - ENTRENAMIENTO Y GESTION DE EXPERIMENTOS
+
+Objetivo:
+Permitir que el usuario entrene un modelo desde la aplicacion.
+
+Tareas:
+1. Crear pantalla Training.
+2. Permitir elegir proyecto/dataset preparado.
+3. Crear nombre unico de experimento.
+4. Mostrar parametros compatibles con la version del motor.
+5. Establecer valores seguros por defecto; no inventar batch size ni epochs
+   universales.
+6. Ajustar batch size segun memoria disponible y permitir reducirlo.
+7. Iniciar entrenamiento mediante worker.
+8. Capturar logs y progreso real.
+9. Guardar checkpoints segun las opciones soportadas.
+10. Permitir pausar, reanudar o cancelar solo si el motor lo soporta.
+
+Aceptacion:
+- Un entrenamiento de prueba inicia y termina.
+- Los logs identifican errores.
+- Los checkpoints se guardan en el experimento correcto.
+- La interfaz sigue respondiendo mientras entrena.
+
+PASO 19 - EXPORTACION Y REGISTRO DEL MODELO ENTRENADO
+
+Objetivo:
+Convertir el resultado de entrenamiento en un modelo que pueda seleccionarse
+en la pantalla de conversion.
+
+Tareas:
+1. Identificar el checkpoint correcto.
+2. Usar el procedimiento oficial del motor para exportar el modelo de
+   inferencia; no renombrar un checkpoint como si fuera exportacion.
+3. Construir el index correspondiente si el motor lo requiere.
+4. Guardar arquitectura, sample rate, pitch, embedder, version y parametros.
+5. Crear manifiesto model.json.
+6. Calcular hash SHA-256 de los archivos.
+7. Validar que el modelo puede cargarse.
+8. Registrar modelo en SQLite.
+9. Mostrar modelo en Models con estado ready o invalid.
+10. Conservar checkpoints si el usuario quiere continuar entrenando.
+
+Aceptacion:
+- El modelo aparece en la biblioteca.
+- Se carga con el adaptador de conversion.
+- Se puede hacer una conversion de prueba con ese modelo.
+- Los metadatos distinguen modelo de inferencia de checkpoint de entrenamiento.
+
+PASO 20 - PRUEBA DE INTEGRACION OBLIGATORIA DEL SISTEMA
+
+Objetivo:
+Verificar por primera vez que la aplicacion completa funciona de extremo a
+extremo antes de agregar TTS y funciones avanzadas.
+
+Escenario obligatorio:
+1. Abrir Voice Lab desde Electron.
+2. Comprobar que Node y FastAPI arrancan.
+3. Crear un proyecto de voz.
+4. Importar grabaciones autorizadas de prueba.
+5. Validar y preparar el dataset.
+6. Ejecutar extraccion de caracteristicas.
+7. Entrenar un modelo pequeno de prueba con configuracion compatible.
+8. Exportar el modelo.
+9. Confirmar que aparece en Models.
+10. Importar un audio externo de prueba.
+11. Convertirlo con el modelo recien entrenado.
+12. Escuchar el resultado desde la aplicacion.
+13. Cerrar Voice Lab y abrirlo de nuevo.
+14. Confirmar que el modelo y el historial siguen registrados.
+15. Verificar que no se perdieron archivos originales.
+
+Pruebas adicionales:
+- Backend CPU.
+- Backend AMD acelerado solo si fue validado.
+- Audio corrupto.
+- Modelo incompatible.
+- Falta de memoria.
+- Cancelacion de trabajo.
+- Reinicio de la app con trabajo finalizado.
+- Error del proceso Python.
+
+Entregables:
+tests/integration/
+docs/INTEGRATION_REPORT.md
+capturas o logs de evidencia.
+HANDOFF.md actualizado.
+
+Aceptacion del PAQUETE 4:
+- El flujo entrenamiento -> exportacion -> conversion funciona.
+- La prueba de integracion se ejecuta y documenta.
+- Los errores conocidos quedan registrados.
+- No se continua a TTS si la conversion con el modelo propio no funciona.
+
+----------------------------------------------------------------------
+PAQUETE 5 - TEXTO A VOZ Y EXPERIENCIA COMPLETA (PASOS 21 A 25)
+----------------------------------------------------------------------
+
+PASO 21 - SELECCIONAR E INTEGRAR MOTOR TTS
+
+Objetivo:
+Permitir generar voz a partir de texto y convertirla al modelo del usuario.
+
+Tareas:
+1. Evaluar motores TTS locales que soporten español.
+2. Revisar licencia del codigo, pesos, voces y restricciones comerciales.
+3. Comprobar requisitos de Python, memoria y aceleracion AMD.
+4. Seleccionar un motor inicial con licencia adecuada para el uso previsto.
+5. Crear interfaz TextToSpeechEngine.
+6. Implementar synthesize_text(text, voice, settings).
+7. Guardar texto, idioma, motor y parametros.
+8. Mantener el TTS desacoplado de RVC.
+9. Si se evalua F5-TTS, documentar que sus pesos preentrenados pueden tener
+   licencia CC-BY-NC aunque el codigo tenga licencia MIT.
+10. Crear prueba de sintesis en español.
+
+Aceptacion:
+- El TTS genera un WAV inteligible desde texto en español.
+- Se conoce la licencia del modelo de TTS y de los pesos.
+- El motor puede cambiarse sin modificar la pantalla de conversion.
+
+PASO 22 - PIPELINE TEXTO A VOZ CON MODELO DEL USUARIO
+
+Objetivo:
+Conseguir que el usuario escriba texto y escuche el resultado con su modelo.
+
+Tareas:
+1. Crear pantalla TextToSpeech.
+2. Crear campo de texto con contador de caracteres.
+3. Permitir elegir idioma/voz base si el TTS lo soporta.
+4. Generar audio base con TTS.
+5. Pasar ese audio al VoiceConversionEngine.
+6. Seleccionar modelo de destino entrenado por el usuario.
+7. Guardar audio intermedio solo si el usuario lo permite o para diagnostico.
+8. Guardar audio final y metadatos.
+9. Permitir escuchar y exportar.
+10. Mostrar errores diferenciando TTS y conversion.
+
+Aceptacion:
+- Se escribe una frase en español.
+- El TTS genera el audio base.
+- El motor de conversion adapta el timbre al modelo propio.
+- Se reproduce y exporta el audio final.
+- El resultado no se etiqueta como voz del modelo si la conversion fallo.
+
+PASO 23 - INTERFAZ COMPLETA DE CONVERSION DE AUDIO
+
+Objetivo:
+Terminar el flujo para convertir audios externos de forma comoda.
+
+Tareas:
+1. Crear pantalla Conversion.
+2. Permitir arrastrar y soltar archivos.
+3. Permitir seleccionar un modelo entrenado.
+4. Mostrar metadatos del audio.
+5. Mostrar solo parametros soportados por el motor.
+6. Crear perfiles de configuracion guardables.
+7. Crear boton Convertir y estado de trabajo.
+8. Mostrar errores y logs resumidos.
+9. Permitir escuchar original y convertido.
+10. Permitir exportar con nombre y formato seleccionados.
+
+Aceptacion:
+- La conversion puede iniciarse sin usar consola.
+- El usuario entiende que modelo y parametros utilizo.
+- La app no se bloquea mientras procesa.
+
+PASO 24 - REPRODUCTOR, COMPARACION E HISTORIAL
+
+Objetivo:
+Hacer que los resultados sean faciles de revisar y recuperar.
+
+Tareas:
+1. Crear reproductor de audio con play/pause y barra de progreso.
+2. Mostrar duracion y formato.
+3. Crear comparacion original/resultado.
+4. Permitir alternar entre pistas y ajustar volumen.
+5. Crear pantalla History con filtros por fecha, modelo y tipo de tarea.
+6. Permitir abrir la ubicacion del archivo.
+7. Permitir repetir una conversion reutilizando parametros.
+8. Permitir eliminar un registro sin borrar automaticamente el modelo.
+9. Confirmar antes de borrar archivos permanentes.
+10. Crear pruebas de historial y reproduccion.
+
+Aceptacion:
+- Se reproduce audio original y generado.
+- El historial recupera los resultados.
+- El borrado requiere confirmacion y respeta dependencias.
+
+PASO 25 - EXPORTACION, PERFILES Y EXPERIENCIA DE USUARIO
+
+Objetivo:
+Pulir el uso diario sin cambiar la arquitectura.
+
+Tareas:
+1. Permitir exportar WAV.
+2. Permitir exportar MP3 si FFmpeg y el codec estan disponibles.
+3. Permitir FLAC cuando sea compatible.
+4. Configurar sample rate y canales dentro de las capacidades reales.
+5. Permitir guardar perfiles de conversion.
+6. Crear avisos de espacio en disco.
+7. Mostrar consumo de CPU/RAM/GPU cuando sea posible.
+8. Crear estados vacios, carga, error y exito.
+9. Agregar accesibilidad basica: etiquetas, foco, contraste y atajos.
+10. Actualizar ayuda contextual.
+
+Aceptacion del PAQUETE 5:
+- Texto a voz y audio a voz funcionan.
+- Ambos usan un modelo registrado.
+- Se pueden escuchar, comparar y exportar resultados.
+- El historial permite recuperar trabajos.
+- No se presentan opciones de hardware que no esten disponibles.
+
+----------------------------------------------------------------------
+PAQUETE 6 - CALIDAD, SEGURIDAD Y DISTRIBUCION (PASOS 26 A 30)
+----------------------------------------------------------------------
+
+PASO 26 - PROCESAMIENTO DE AUDIOS LARGOS Y LOTES
+
+Objetivo:
+Evitar fallos con archivos largos y permitir conversion por lotes.
+
+Tareas:
+1. Definir limite configurable de duracion y tamano.
+2. Segmentar audio largo usando el pipeline probado.
+3. Mantener contexto y solapamiento para reducir cortes.
+4. Reconstruir segmentos con crossfade cuando sea necesario.
+5. Gestionar memoria liberando tensores y archivos temporales.
+6. Crear cola de conversion por lotes.
+7. Permitir pausar/cancelar si el motor lo soporta.
+8. Guardar progreso por segmento.
+9. Reanudar solo cuando el estado intermedio sea valido.
+10. Probar audios de varias duraciones.
+
+Aceptacion:
+- Un audio largo no provoca bloqueo permanente.
+- Los segmentos se reconstruyen en orden.
+- Los fallos se informan y no generan un archivo final incompleto presentado
+  como correcto.
+
+PASO 27 - PRUEBAS DE CALIDAD DE VOZ Y REGRESION
+
+Objetivo:
+Medir la calidad de forma reproducible, no solo subjetiva.
+
+Tareas:
+1. Crear un conjunto de audios de prueba propios y autorizados.
+2. Mantener muestras de prueba separadas del dataset de entrenamiento.
+3. Comparar conversiones con los mismos audios y parametros.
+4. Evaluar inteligibilidad, artefactos, cortes, ruido y estabilidad.
+5. Registrar tiempo de procesamiento y memoria.
+6. Comparar CPU y backend AMD validado.
+7. Crear prueba de regresion para cambios de motor.
+8. No prometer identidad perfecta ni usar una sola metrica como prueba total.
+9. Registrar problemas por idioma, acento, canto o tipo de audio.
+10. Crear QUALITY_REPORT.md.
+
+Aceptacion:
+- Existe un conjunto de pruebas repetible.
+- Se comparan versiones con las mismas entradas.
+- Los defectos conocidos se documentan.
+
+PASO 28 - SEGURIDAD, PRIVACIDAD Y RECUPERACION
+
+Objetivo:
+Proteger grabaciones, modelos y datos locales.
+
+Tareas:
+1. Validar rutas para impedir path traversal.
+2. Rechazar archivos con contenido incompatible o corrupto.
+3. Limitar tamanos de entrada y numero de trabajos simultaneos.
+4. Mantener servicios locales en localhost.
+5. Proteger endpoints internos con token local cuando aplique.
+6. No ejecutar comandos construidos directamente con texto del usuario.
+7. Escapar argumentos de procesos y usar listas de argumentos seguras.
+8. Crear copia de seguridad de SQLite y metadatos.
+9. Permitir exportar/importar un paquete de modelo con manifiesto.
+10. Crear procedimiento para eliminar datos de usuario de forma explicita.
+
+Aceptacion:
+- Pruebas de rutas maliciosas y archivos invalidos pasan.
+- La app no expone servicios a la red local por defecto.
+- Existe procedimiento documentado de backup y restauracion.
+
+PASO 29 - EMPAQUETADO E INSTALADOR DE WINDOWS
+
+Objetivo:
+Crear una version instalable para una computadora sin entorno de desarrollo.
+
+Tareas:
+1. Definir version de lanzamiento.
+2. Configurar empaquetado Electron.
+3. Preparar runtime Python o instalacion guiada del entorno de IA.
+4. Decidir que dependencias se incluyen y cuales se descargan durante
+   configuracion inicial.
+5. No empaquetar pesos de modelos sin permiso de redistribucion.
+6. Crear asistente de primer inicio.
+7. Comprobar FFmpeg y dependencias.
+8. Crear diagnostico de GPU.
+9. Crear instalador y desinstalador.
+10. Probar instalacion, actualizacion y desinstalacion en entorno limpio.
+
+Aceptacion:
+- Un usuario puede instalar y abrir Voice Lab sin IDE.
+- La aplicacion informa dependencias faltantes.
+- Los datos de usuario no se borran al actualizar.
+- La desinstalacion informa claramente si conserva o elimina datos.
+
+PASO 30 - PRUEBA FINAL, DOCUMENTACION Y RELEASE
+
+Objetivo:
+Cerrar una version verificable del producto.
+
+Tareas:
+1. Ejecutar todas las pruebas unitarias.
+2. Ejecutar pruebas de integracion.
+3. Ejecutar flujo de entrenamiento con dataset autorizado.
+4. Exportar y registrar modelo.
+5. Ejecutar texto a voz y conversion al modelo.
+6. Ejecutar conversion de audio externo.
+7. Probar historial, exportacion y reinicio.
+8. Probar CPU y backend AMD que haya pasado diagnostico.
+9. Revisar licencias y avisos de terceros.
+10. Crear manual de usuario en español.
+11. Crear guia de instalacion y solucion de problemas.
+12. Crear notas de version y lista de limitaciones conocidas.
+13. Crear ZIP de codigo fuente y artefactos redistribuibles.
+14. Etiquetar release en Git.
+15. Guardar informe final de pruebas.
+
+Aceptacion final:
+- Los dos flujos principales funcionan de extremo a extremo:
+  A. Texto -> TTS -> conversion al modelo del usuario -> audio final.
+  B. Audio externo -> conversion al modelo del usuario -> audio final.
+- El usuario puede entrenar y reutilizar su modelo.
+- Los datos persisten al cerrar y abrir la aplicacion.
+- El instalador funciona en un entorno limpio.
+- Las limitaciones de AMD y las licencias estan documentadas.
+- No quedan errores criticos abiertos.
+
+======================================================================
+6. MODELO DE DATOS MINIMO
+======================================================================
+
+Project:
+- id
+- name
+- description
+- createdAt
+- updatedAt
+
+Dataset:
+- id
+- projectId
+- name
+- status
+- totalDurationSeconds
+- createdAt
+
+DatasetFile:
+- id
+- datasetId
+- originalName
+- storedPath
+- format
+- durationSeconds
+- sampleRate
+- channels
+- validationStatus
+- warnings
+- checksum
+
+TrainingRun:
+- id
+- projectId
+- datasetId
+- engine
+- engineVersion
+- configurationJson
+- status
+- startedAt
+- finishedAt
+- logPath
+
+VoiceModel:
+- id
+- projectId
+- name
+- engine
+- engineVersion
+- architecture
+- modelPath
+- indexPath
+- sampleRate
+- embedder
+- pitchEnabled
+- metadataPath
+- checksum
+- status
+- createdAt
+
+Job:
+- id
+- type
+- status
+- progress
+- currentStage
+- message
+- errorCode
+- errorMessage
+- createdAt
+- startedAt
+- finishedAt
+
+Conversion:
+- id
+- jobId
+- inputPath
+- outputPath
+- voiceModelId
+- parametersJson
+- durationSeconds
+- createdAt
+
+AudioAsset:
+- id
+- ownerType
+- ownerId
+- path
+- format
+- sizeBytes
+- checksum
+- createdAt
+
+AppSetting:
+- key
+- value
+- updatedAt
+
+Los campos JSON deben validarse con esquemas. No guardar secretos ni
+contenido de audio dentro de SQLite; guardar rutas y metadatos.
+
+======================================================================
+7. CONTRATOS MINIMOS DE API
+======================================================================
+
+Node API:
+GET    /api/v1/health
+GET    /api/v1/projects
+POST   /api/v1/projects
+GET    /api/v1/datasets
+POST   /api/v1/datasets
+POST   /api/v1/datasets/{id}/files
+GET    /api/v1/models
+GET    /api/v1/models/{id}
+POST   /api/v1/training
+GET    /api/v1/jobs/{id}
+POST   /api/v1/jobs/{id}/cancel
+POST   /api/v1/conversions
+GET    /api/v1/conversions
+GET    /api/v1/conversions/{id}
+POST   /api/v1/tts
+GET    /api/v1/settings
+PUT    /api/v1/settings
+
+FastAPI AI service:
+GET    /health
+GET    /diagnostics
+POST   /v1/audio/analyze
+POST   /v1/datasets/prepare
+POST   /v1/training/start
+POST   /v1/models/inspect
+POST   /v1/conversion/start
+POST   /v1/tts/synthesize
+GET    /v1/jobs/{job_id}
+POST   /v1/jobs/{job_id}/cancel
+
+Las rutas son contratos iniciales. Antes de implementarlas, documentar
+request/response en OpenAPI y mantener compatibilidad. Los trabajos largos
+deben devolver job_id; no mantener una solicitud HTTP abierta durante horas.
+
+======================================================================
+8. FORMATO DE ARCHIVO DE MODELO
+======================================================================
+
+Cada modelo exportado debe tener una carpeta propia:
+
+models/
+  <model-id>/
+    model.pth
+    model.index              (solo si el motor lo requiere)
+    model.json
+    preview.wav              (opcional, con consentimiento)
+    README.txt
+
+Ejemplo conceptual de model.json:
+{
+  "model_id": "identificador-unico",
+  "display_name": "Mi voz",
+  "engine": "rvc-compatible",
+  "engine_version": "version-fijada",
+  "architecture": "arquitectura",
+  "sample_rate": 40000,
+  "pitch_enabled": true,
+  "embedder": "nombre-del-embedder",
+  "index_file": "model.index",
+  "created_at": "fecha-ISO-8601",
+  "files": {
+    "model.pth": "sha256",
+    "model.index": "sha256"
+  }
+}
+
+El ejemplo es orientativo: los valores reales deben leerse del modelo
+exportado. No inventar metadatos ni asumir que todos los motores usan .pth
+o .index. El adaptador debe poder soportar otros formatos en el futuro.
+
+======================================================================
+9. GUIA DE DATASET Y ENTRENAMIENTO
+======================================================================
+
+El usuario debe poder subir sus grabaciones, pero la aplicacion debe guiarlo
+para obtener un dataset util.
+
+Recomendaciones de captura:
+- Grabar en un lugar silencioso.
+- Mantener distancia estable del microfono.
+- Evitar reverberacion y musica de fondo.
+- Usar una voz natural, sin forzar el tono.
+- Incluir frases variadas y sonidos del idioma.
+- Evitar que otras personas hablen en las muestras.
+- No usar solo una frase repetida.
+- Mantener los archivos originales.
+
+La aplicacion no debe imponer una cantidad fija de minutos como garantia.
+Puede mostrar una recomendacion inicial configurable y explicar que la
+calidad, limpieza, variedad y consistencia importan mas que el volumen bruto.
+
+Antes de entrenar, mostrar:
+- Minutos totales.
+- Cantidad de archivos.
+- Archivos aceptados y excluidos.
+- Problemas detectados.
+- Espacio estimado.
+- Backend seleccionado.
+- Compatibilidad del motor.
+- Configuracion de entrenamiento.
+
+El usuario debe confirmar el inicio. El entrenamiento debe guardar logs,
+checkpoints y configuracion. El modelo final debe exportarse usando el
+procedimiento oficial del motor. Un checkpoint de entrenamiento no equivale
+necesariamente a un modelo listo para inferencia.
+
+======================================================================
+10. EXPERIENCIA DE USUARIO
+======================================================================
+
+Menu principal:
+- Inicio
+- Mis proyectos de voz
+- Entrenamiento
+- Mis modelos
+- Texto a voz
+- Convertir audio
+- Historial
+- Configuracion
+
+Dashboard:
+- Estado de servicios.
+- Backend detectado.
+- Ultimo modelo utilizado.
+- Ultimas conversiones.
+- Acceso a crear proyecto.
+
+Entrenamiento:
+- Seleccionar proyecto y dataset.
+- Revisar dataset.
+- Configurar motor y parametros.
+- Iniciar trabajo.
+- Ver progreso y logs.
+- Exportar modelo.
+
+Texto a voz:
+- Campo de texto.
+- Idioma.
+- Voz/modelo destino.
+- Generar.
+- Escuchar.
+- Exportar.
+
+Convertir audio:
+- Importar audio.
+- Seleccionar modelo destino.
+- Ajustar parametros compatibles.
+- Convertir.
+- Escuchar original y resultado.
+- Exportar.
+
+Mis modelos:
+- Nombre.
+- Fecha.
+- Motor y version.
+- Estado.
+- Archivos asociados.
+- Probar modelo.
+- Exportar paquete.
+- Eliminar con confirmacion.
+
+Configuracion:
+- Ruta de almacenamiento.
+- Diagnostico CPU/GPU.
+- Backend.
+- Idioma.
+- Limites de procesamiento.
+- Logs.
+- Backup y restauracion.
+
+======================================================================
+11. POLITICA DE LICENCIAS Y DEPENDENCIAS
+======================================================================
+
+Antes de incorporar un proyecto externo:
+1. Revisar licencia del codigo fuente.
+2. Revisar licencia de cada peso/modelo preentrenado.
+3. Revisar licencia de voces TTS descargadas.
+4. Revisar restricciones comerciales, redistribucion y atribucion.
+5. Registrar version exacta y URL oficial.
+6. Registrar SHA-256 de archivos grandes.
+7. Mantener THIRD_PARTY_NOTICES.md.
+8. No asumir que la licencia del codigo cubre los pesos.
+9. No redistribuir modelos si la licencia no lo permite.
+10. Permitir al usuario descargar modelos desde la fuente oficial cuando
+    corresponda.
+
+Referencias tecnicas iniciales consultadas:
+- Applio Docs: https://docs.applio.org/
+- Applio training: https://docs.applio.org/getting-started/training/
+- Applio voice conversion architecture:
+  https://docs.applio.org/reference/architecture/
+- RVC original:
+  https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI
+- RVC training tips:
+  https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/docs/en/training_tips_en.md
+- RVC CLI:
+  https://github.com/RVC-Project/Retrieval-based-Voice-Conversion-WebUI/blob/main/docs/en/cli.md
+- F5-TTS:
+  https://github.com/SWivid/F5-TTS
+- Electron:
+  https://www.electronjs.org/docs/latest/
+- FastAPI:
+  https://fastapi.tiangolo.com/
+- Prisma:
+  https://www.prisma.io/docs
+- AMD ROCm compatibility:
+  https://rocm.docs.amd.com/
+
+Nota sobre Applio:
+Applio es una referencia especialmente util porque documenta una aplicacion
+de escritorio y flujos de entrenamiento, conversion y sintesis. Se debe
+estudiar su arquitectura y experiencia de usuario para evitar reinventar
+procesos. Voice Lab debe conservar su propia interfaz, estructura y
+adaptadores. Antes de reutilizar codigo, verificar la licencia vigente y
+las obligaciones de distribucion.
+
+Nota sobre F5-TTS:
+El repositorio del codigo indica licencia MIT, pero sus pesos preentrenados
+pueden tener licencia CC-BY-NC. Por ello no se debe seleccionar ni distribuir
+un peso sin revisar su licencia especifica y el uso que se le dara.
+
+======================================================================
+12. DEFINICION DE TERMINADO PARA CADA PASO
+======================================================================
+
+Un paso solo puede marcarse como COMPLETADO cuando:
+- El codigo esta integrado en la rama correspondiente.
+- La funcionalidad solicitada existe y no es solo una maqueta.
+- Las pruebas definidas pasan.
+- El README/documentacion se actualizo.
+- No se introdujeron secretos ni archivos privados.
+- Los errores conocidos estan registrados.
+- La persona responsable deja evidencia de ejecucion.
+
+Estados permitidos:
+PENDIENTE
+EN PROGRESO
+BLOQUEADO
+COMPLETADO
+NO APLICA (requiere justificacion)
+
+No marcar COMPLETADO si:
+- La funcion esta simulada.
+- Solo se probo manualmente una pantalla sin probar el servicio real.
+- El motor uso CPU pero el informe dice GPU.
+- El modelo se guardo pero no puede cargarse para inferencia.
+- Se convirtio un audio pero no se comprobo que el archivo final sea valido.
+- El resultado no se puede recuperar despues de reiniciar.
+
+======================================================================
+13. PLANTILLA PARA HANDOFF DE CADA PAQUETE
+======================================================================
+
+PAQUETE:
+RESPONSABLE:
+FECHA:
+COMMIT:
+PASOS INCLUIDOS:
+
+1. RESUMEN
+Describir que se construyo y que funciona realmente.
+
+2. ENTORNO
+- Windows:
+- Node:
+- Python:
+- GPU:
+- Driver:
+- Backend probado:
+- Versiones de motores:
+
+3. INSTALACION
+Escribir comandos exactos desde una carpeta limpia.
+
+4. EJECUCION
+Escribir comandos exactos para iniciar la aplicacion y servicios.
+
+5. PRUEBAS
+Por cada prueba:
+- Nombre:
+- Comando:
+- Resultado esperado:
+- Resultado obtenido:
+- Estado:
+
+6. ARCHIVOS IMPORTANTES
+Listar rutas y explicar su funcion.
+
+7. PENDIENTES
+Listar tareas no completadas y motivos.
+
+8. ERRORES CONOCIDOS
+Describir pasos para reproducirlos.
+
+9. DATOS EXTERNOS
+Listar motores, pesos y dependencias, con version, URL y licencia.
+
+10. SIGUIENTE RESPONSABLE
+Indicar: "Continuar desde el paso NN".
+Explicar que debe revisar antes de modificar codigo.
+
+======================================================================
+14. INSTRUCCIONES PARA QUIEN RECIBA EL ZIP
+======================================================================
+
+1. No comenzar programando inmediatamente.
+2. Leer HANDOFF.md.
+3. Leer CHANGELOG.md.
+4. Leer este documento completo o, como minimo, el paquete asignado y sus
+   dependencias anteriores.
+5. Comprobar el commit y estado del proyecto.
+6. Seguir las instrucciones de instalacion.
+7. Ejecutar las pruebas existentes antes de modificar archivos.
+8. Si una prueba anterior falla, registrar el fallo y no ocultarlo.
+9. Implementar unicamente los pasos asignados.
+10. No eliminar ni reemplazar funcionalidades anteriores sin justificacion.
+11. Agregar pruebas para el nuevo codigo.
+12. Ejecutar todas las pruebas afectadas.
+13. Actualizar documentacion y HANDOFF.md.
+14. Crear ZIP de entrega.
+15. Informar claramente que pasos estan COMPLETADOS y cuales no.
+
+Si el ZIP no incluye un archivo que el handoff declara necesario, detenerse
+y solicitarlo. No inventar codigo, resultados ni configuraciones que falten.
+
+======================================================================
+15. ORDEN RECOMENDADO DE EJECUCION
+======================================================================
+
+Orden estricto:
+Paquete 1 -> Paquete 2 -> Paquete 3 -> Paquete 4 -> Paquete 5 -> Paquete 6.
+
+No comenzar entrenamiento personalizado antes de comprobar que:
+- El backend Python funciona.
+- El motor puede cargar un modelo.
+- Una conversion de prueba funciona.
+- El backend de hardware esta identificado.
+- Los trabajos largos no bloquean la interfaz.
+
+No comenzar texto a voz antes de que:
+- El modelo propio se exporte correctamente.
+- El modelo propio pueda cargarse para conversion.
+- La prueba de integracion del paso 20 este aprobada.
+
+No crear instalador final antes de que:
+- Las pruebas principales pasen.
+- Los modelos se almacenen fuera de la carpeta de instalacion.
+- Las licencias esten revisadas.
+- El diagnostico de hardware funcione.
+
+======================================================================
+FIN DEL DOCUMENTO
+======================================================================
+
+Este documento es la especificacion inicial de Voice Lab. Si una version
+futura del motor, una licencia o la compatibilidad AMD obliga a cambiar una
+decision, registrar el cambio en ADR (Architecture Decision Record), indicar
+el motivo, las alternativas y las pruebas realizadas. No modificar este
+documento silenciosamente.

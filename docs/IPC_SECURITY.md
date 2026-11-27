@@ -1,0 +1,29 @@
+# Electron y servicio local
+
+## IPC permitido
+
+El renderer tiene `contextIsolation`, `sandbox` y `nodeIntegration=false`. El
+preload expone exclusivamente:
+
+- `getAppVersion()` para consultar la versión visible.
+- `getAiServiceStatus()` para leer el estado del servicio.
+- `onAiServiceStatus(callback)` para recibir cambios de estado; devuelve una
+  función para retirar la suscripción.
+
+No se exponen `ipcRenderer`, acceso a archivos, shell, Node.js ni el token de
+sesión. Las ventanas nuevas y la navegación a sitios externos se bloquean.
+La aplicación no solicita permisos del sistema.
+
+## Servicio Python
+
+El proceso principal genera un token aleatorio de 256 bits en cada inicio y lo
+pasa al proceso Python mediante `VOICELAB_SESSION_TOKEN`. Python escucha solo
+en `127.0.0.1`; `/health` es público para comprobar el arranque y
+`/diagnostics` exige `X-VoiceLab-Token`. El renderer no llama a HTTP ni conoce
+el token. El proceso principal evita instancias duplicadas y termina el hijo
+al cerrar la aplicación.
+
+El puerto predeterminado es `47831` y puede cambiarse con
+`VOICELAB_AI_PORT`. Para desarrollo, el intérprete aislado debe existir en
+`ai-service/.venv`; `VOICELAB_PYTHON` permite indicar otro intérprete de forma
+explícita. Los datos del usuario no se guardan dentro de ese entorno.
