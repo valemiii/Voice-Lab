@@ -5,13 +5,15 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.config import STORAGE_SUBDIRS
 from app.db import get_session
 from app.models import Dataset, DatasetFile, Project
-from app.schemas import DatasetCreate, DatasetRead, ProjectCreate, ProjectRead
+from app.schemas import CleanupResult, DatasetCreate, DatasetRead, ProjectCreate, ProjectRead, StorageInfo
+from app.storage import cleanup_temp, temp_size_bytes
 
 router = APIRouter(prefix="/v1")
 DbSession = Annotated[Session, Depends(get_session)]
@@ -91,3 +93,17 @@ def delete_dataset(dataset_id: UUID, session: DbSession) -> Response:
     session.delete(dataset)
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/storage", response_model=StorageInfo)
+def storage_info(request: Request) -> StorageInfo:
+    settings = request.app.state.settings
+    return StorageInfo(
+        data_dir=str(settings.data_dir), folders=list(STORAGE_SUBDIRS), temp_bytes=temp_size_bytes(settings)
+    )
+
+
+@router.post("/storage/temp/cleanup", response_model=CleanupResult)
+def clean_temp(request: Request) -> CleanupResult:
+    # Solo temp/; datasets, models y outputs quedan fuera del alcance de esta función.
+    return CleanupResult(removed=cleanup_temp(request.app.state.settings))

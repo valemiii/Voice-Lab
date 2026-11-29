@@ -1,9 +1,16 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { delimiter, join, resolve } from 'node:path';
-import type { AiServiceStatus, Dataset, Project } from '../shared/voice-lab-api';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import type {
+  AiServiceStatus,
+  ApiResult,
+  Dataset,
+  Project,
+  StorageSettings,
+} from '../shared/voice-lab-api';
+import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
 import {
   callService,
   guardIpc,
@@ -45,12 +52,48 @@ function servicePaths(): { serviceDir: string; python: string } {
   };
 }
 
-function userDataDir(): string {
+function defaultDataDir(): string {
   // Fuera del código: %APPDATA%/VoiceLab/storage instalada; ./storage-dev en desarrollo.
-  if (process.env.VOICELAB_DATA_DIR) return process.env.VOICELAB_DATA_DIR;
   return app.isPackaged
     ? join(app.getPath('appData'), 'VoiceLab', 'storage')
     : resolve(app.getAppPath(), '..', 'storage-dev');
+}
+
+/** Carpetas del programa donde nunca deben guardarse datos de la usuaria. */
+function programRoots(): string[] {
+  if (app.isPackaged) return [process.resourcesPath, dirname(app.getPath('exe'))];
+  const projectDir = resolve(app.getAppPath(), '..');
+  return [app.getAppPath(), join(projectDir, 'ai-service'), join(projectDir, 'engines')];
+}
+
+function userDataDir(): string {
+  if (process.env.VOICELAB_DATA_DIR) return process.env.VOICELAB_DATA_DIR;
+  return readDataDirConfig(app.getPath('userData')).dataDir ?? defaultDataDir();
+}
+
+async function storageSettings(): Promise<StorageSettings> {
+  const dataDir = userDataDir();
+  const info = await callService<{ temp_bytes: number }>(serviceConnection, 'GET', '/v1/storage');
+  return {
+    dataDir,
+    isDefault: resolve(dataDir) === resolve(defaultDataDir()),
+    locked: Boolean(process.env.VOICELAB_DATA_DIR),
+    tempBytes: info.ok ? info.data.temp_bytes : null,
+  };
+}
+
+async function applyDataDir(dataDir: string | undefined): Promise<ApiResult<StorageSettings>> {
+  if (process.env.VOICELAB_DATA_DIR) {
+    return { ok: false, status: 409, message: 'La carpeta está fijada por VOICELAB_DATA_DIR.' };
+  }
+  if (dataDir !== undefined) {
+    const problem = validateDataDir(dataDir, programRoots());
+    if (problem) return { ok: false, status: 400, message: problem };
+  }
+  // Los datos existentes no se mueven: solo cambia dónde trabaja Voice Lab.
+  writeDataDirConfig(app.getPath('userData'), dataDir === undefined ? {} : { dataDir });
+  await restartAiService();
+  return { ok: true, data: await storageSettings() };
 }
 
 function wait(milliseconds: number): Promise<void> {
@@ -189,6 +232,24 @@ async function startAiServiceOnce(): Promise<void> {
   }
 }
 
+async function restartAiService(): Promise<void> {
+  await startupTask;
+  const child = serviceProcess;
+  // Se suelta el hijo antes de pararlo para que su salida no se anuncie como una caída.
+  serviceProcess = undefined;
+  serviceConnection = undefined;
+  if (child && child.exitCode === null) {
+    child.kill();
+    await Promise.race([
+      new Promise<void>((resolveExit) => child.once('exit', () => resolveExit())),
+      wait(3_000),
+    ]);
+    if (child.exitCode === null) child.kill('SIGKILL');
+  }
+  startupTask = undefined;
+  await startAiService();
+}
+
 async function stopAiService(): Promise<void> {
   const child = serviceProcess;
   if (!child || child.exitCode !== null) return;
@@ -240,6 +301,31 @@ function createWindow(): void {
 
 ipcMain.handle('app:get-version', () => app.getVersion());
 ipcMain.handle('ai-service:get-status', () => serviceStatus);
+
+ipcMain.handle('settings:get-storage', () => storageSettings());
+ipcMain.handle(
+  'settings:choose-data-dir',
+  async (event): Promise<ApiResult<StorageSettings> | null> => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: 'Carpeta de datos de Voice Lab',
+      defaultPath: userDataDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    };
+    const choice = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    const [selected] = choice.filePaths;
+    if (choice.canceled || !selected) return null;
+    return applyDataDir(selected);
+  },
+);
+ipcMain.handle('settings:reset-data-dir', () => applyDataDir(undefined));
+ipcMain.handle('storage:cleanup-temp', () =>
+  guardIpc(() =>
+    callService<{ removed: number }>(serviceConnection, 'POST', '/v1/storage/temp/cleanup'),
+  ),
+);
 
 ipcMain.handle('projects:list', () =>
   guardIpc(() => callService<Project[]>(serviceConnection, 'GET', '/v1/projects')),

@@ -45,3 +45,13 @@ class DatasetRead(BaseModel):
     status: str
     total_duration_seconds: float
     created_at: datetime
+
+
+class StorageInfo(BaseModel):
+    data_dir: str
+    folders: list[str]
+    temp_bytes: int
+
+
+class CleanupResult(BaseModel):
+    removed: int

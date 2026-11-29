@@ -41,10 +41,26 @@ export interface ApiFieldError {
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; errors?: ApiFieldError[] };
 
+export interface StorageSettings {
+  dataDir: string;
+  isDefault: boolean;
+  /** true si VOICELAB_DATA_DIR fija la carpeta y no se puede cambiar desde la app. */
+  locked: boolean;
+  /** Tamaño de temp/ en bytes; null si el servicio no está disponible. */
+  tempBytes: number | null;
+}
+
 export interface VoiceLabApi {
   getAppVersion: () => Promise<string>;
   getAiServiceStatus: () => Promise<AiServiceStatus>;
   onAiServiceStatus: (callback: (status: AiServiceStatus) => void) => () => void;
+  settings: {
+    getStorage: () => Promise<StorageSettings>;
+    /** Abre el selector de carpetas; null si la usuaria cancela. */
+    chooseDataDir: () => Promise<ApiResult<StorageSettings> | null>;
+    resetDataDir: () => Promise<ApiResult<StorageSettings>>;
+    cleanupTemp: () => Promise<ApiResult<{ removed: number }>>;
+  };
   projects: {
     list: () => Promise<ApiResult<Project[]>>;
     get: (id: string) => Promise<ApiResult<Project>>;

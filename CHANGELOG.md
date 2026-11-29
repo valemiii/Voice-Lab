@@ -5,6 +5,10 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 6: `ai-service/app/storage.py` con `safe_path()` (rechaza `..`, rutas absolutas, unidades, UNC, nulos y uniones que salen de la carpeta), copias con nombre uuid en modo exclusivo, SHA-256 y rutas relativas con `/`.
+- Validación de audio por extensión y por contenido real con ffprobe (WAV, MP3, FLAC, M4A); rechaza archivos vacíos, dañados o con extensión que no corresponde.
+- Limpieza de `temp/` al iniciar el servicio y bajo demanda (`POST /v1/storage/temp/cleanup`); no sigue enlaces ni uniones de Windows. `GET /v1/storage` informa carpeta y tamaño de temporales.
+- Pantalla Configuración: muestra la carpeta de datos, permite elegir otra (validada fuera del programa y con permiso de escritura), volver a la predeterminada y limpiar temporales. La elección se guarda en `voicelab-config.json` de Electron y reinicia el servicio.
 - Paso 5: SQLAlchemy 2.1.9 + Alembic 1.20.1 sobre SQLite en `<datos>/db/voicelab.db`; migración inicial `0001` con las nueve tablas de la especificación.
 - Rutas `/v1/projects` y `/v1/datasets` (crear, listar, ver, borrar) protegidas por token; errores 422 en español con campo y motivo.
 - Electron pasa `VOICELAB_DATA_DIR` (`storage-dev` en desarrollo, `%APPDATA%/VoiceLab/storage` instalada) y expone proyectos y datasets por IPC con argumentos validados.

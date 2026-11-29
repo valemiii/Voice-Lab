@@ -14,6 +14,9 @@ preload expone exclusivamente:
   conocidos y reenvía la llamada a `/v1` con el token. Devuelven
   `{ ok: true, data }` o `{ ok: false, status, message, errors? }`; nunca
   exponen la URL ni el token.
+- `settings.getStorage/chooseDataDir/resetDataDir/cleanupTemp`. La carpeta
+  solo se elige con el diálogo nativo del proceso principal (el renderer no
+  envía rutas); se rechaza si está dentro del programa o no admite escritura.
 
 No se exponen `ipcRenderer`, acceso a archivos, shell, Node.js ni el token de
 sesión. Las ventanas nuevas y la navegación a sitios externos se bloquean.

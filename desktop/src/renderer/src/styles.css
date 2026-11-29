@@ -1143,3 +1143,54 @@ a:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.settings-card {
+  display: grid;
+  gap: 18px;
+}
+
+.settings-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.settings-list > div {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.settings-list dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-list dd {
+  margin: 0;
+  color: var(--ink);
+}
+
+.settings-path {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-hint,
+.settings-notice {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.settings-notice {
+  color: var(--purple);
+}

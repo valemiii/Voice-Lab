@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, EmptyState, ErrorState } from './components';
+import { SettingsPanel } from './SettingsPanel';
 
 const sections = [
   {
@@ -344,6 +345,8 @@ export default function App() {
                 </Card>
               </section>
             </>
+          ) : activeSection === 'settings' ? (
+            <SettingsPanel />
           ) : (
             <Card className="section-empty-card">
               <div className="section-empty-top">

@@ -1,7 +1,7 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Bloque B / Paso 5 (base de datos)
-Commit / etiqueta: pendiente (cambios sin confirmar sobre `1e2292b`)
+Ultimo bloque/paso implementado: Bloque B / Paso 6 (almacenamiento de archivos)
+Rama: `feature/bloque-b` | Paso 5 en `cb462ab`; Paso 6 en el commit siguiente
 Fecha: 2026-11-28
 
 ## Mi equipo
@@ -20,14 +20,19 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Rutas `/v1/projects` y `/v1/datasets` (crear, listar, ver, borrar; filtro `?project_id=`). Los datos sobreviven a reiniciar el servicio (prueba automatica).
 - Datos invalidos devuelven 422 `{"detail": "Datos inválidos", "errors": [{"field", "message"}]}` en español.
 - Borrar un proyecto con datasets, o un dataset con grabaciones, devuelve 409 (no se dejan archivos huerfanos).
+- Paso 6: `safe_path()` contra path traversal (incluye uniones de Windows), copias con nombre uuid que nunca sobrescriben, SHA-256 y rutas relativas. Dos archivos con el mismo nombre conviven (prueba automatica).
+- Validacion de audio con ffprobe real: WAV, FLAC, MP3 y M4A generados con FFmpeg se leen; un MP3 renombrado a .wav, un texto renombrado, un archivo vacio y un .mkv se rechazan.
+- Limpieza de `temp/` al arrancar y desde Configuracion; no toca datasets, models, outputs ni db, y quita una union sin borrar su destino (prueba automatica).
+- Pantalla Configuracion con carpeta de datos, cambio por dialogo nativo, vuelta a la predeterminada y limpieza de temporales.
+- [TU PRUEBA] 2026-11-28: la usuaria eligio otra carpeta desde Configuracion y se crearon las subcarpetas de datos en ella.
 - Electron expone proyectos y datasets por IPC (`window.voiceLab.projects` / `.datasets`) con identificadores validados como UUID.
 
 ## Que esta simulado o pendiente
 
 - [TU PRUEBA] Abrir la app con `npm run dev`, comprobar que Inicio muestra "Servicio de IA disponible" y que al cerrar la ventana no queda `python.exe` de uvicorn en el Administrador de tareas. La prueba automatica se corto a los 40 s; la ventana no fue vista por una persona.
-- Aun no hay pantalla que use proyectos/datasets: llega en el Paso 8.
+- Aun no hay pantalla que use proyectos/datasets ni importacion de audio: llega en el Paso 8 (usara `store_copy` y `probe_audio`).
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
-- Motores de voz, almacenamiento de archivos (Paso 6) y cola de trabajos (Paso 7) pendientes.
+- Motores de voz y cola de trabajos (Paso 7) pendientes.
 - Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
 
 ## Como instalar y ejecutar (comandos exactos)
@@ -56,13 +61,13 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-11-28) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 10 pruebas (salud, token, migracion, CRUD, 409, 422, persistencia) |
+| Pruebas API (2026-11-28) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 36 pruebas (Paso 5 + safe_path, copias, limpieza, uniones, ffprobe con audio real) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 10 pruebas (3 interfaz, 7 IPC/servicio) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 18 pruebas (interfaz, Configuracion, IPC/servicio, carpeta de datos) |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
-| Arranque con Electron | `npm run dev` durante 40 s | Servicio arrancado y verificado por token; sin procesos residuales |
+| Arranque con Electron | `npm run dev` durante 35-40 s (Pasos 5 y 6) | Servicio arrancado, verificado por token y temp limpiado; sin procesos residuales |
 | Patrones de exclusion | `git check-ignore` con ejemplos de audio, modelo y entornos | Aprobado (Paso 1) |
 | Diagnostico de hardware [TU PRUEBA] | `.\scripts\diagnose_hardware.ps1` | Ejecutado por la usuaria (Paso 2) |
 
@@ -79,4 +84,4 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-Hacer la [TU PRUEBA] pendiente y confirmar el commit. Despues, PASO 6: almacenamiento de archivos (`safe_path()`, nombres uuid, SHA-256, validacion con ffprobe y limpieza de `temp/`).
+PASO 7: cola de trabajos (JobManager en procesos aparte, `/v1/jobs/{id}`, cancelar, huerfanos a failed, trabajo "sleep" y componente JobStatus).
