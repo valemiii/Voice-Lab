@@ -9,6 +9,11 @@ preload expone exclusivamente:
 - `getAiServiceStatus()` para leer el estado del servicio.
 - `onAiServiceStatus(callback)` para recibir cambios de estado; devuelve una
   función para retirar la suscripción.
+- `projects.list/get/create/remove` y `datasets.list/get/create/remove`. El
+  proceso principal exige UUID en los identificadores, copia solo los campos
+  conocidos y reenvía la llamada a `/v1` con el token. Devuelven
+  `{ ok: true, data }` o `{ ok: false, status, message, errors? }`; nunca
+  exponen la URL ni el token.
 
 No se exponen `ipcRenderer`, acceso a archivos, shell, Node.js ni el token de
 sesión. Las ventanas nuevas y la navegación a sitios externos se bloquean.
@@ -19,7 +24,9 @@ La aplicación no solicita permisos del sistema.
 El proceso principal genera un token aleatorio de 256 bits en cada inicio y lo
 pasa al proceso Python mediante `VOICELAB_SESSION_TOKEN`. Python escucha solo
 en `127.0.0.1`; `/health` es público para comprobar el arranque y
-`/diagnostics` exige `X-VoiceLab-Token`. El renderer no llama a HTTP ni conoce
+`/diagnostics` y todas las rutas `/v1` exigen `X-VoiceLab-Token`. Para dar el
+servicio por listo, el proceso principal comprueba que `/diagnostics` acepte su
+token (en Windows el `python.exe` del venv es un lanzador con otro PID). El renderer no llama a HTTP ni conoce
 el token. El proceso principal evita instancias duplicadas y termina el hijo
 al cerrar la aplicación.
 

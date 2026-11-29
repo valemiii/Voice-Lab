@@ -24,12 +24,14 @@ y cmdlets CIM incluidos en Windows; la version observada se registro en
 | Testing Library React / user-event | 16.3.3 / 14.6.13 | Fijados en `desktop/package.json` |
 | Tipos Node / React / React DOM | 26.6.11 / 19.3.3 / 19.3.0 | Fijados en `desktop/package.json` |
 | Python detectado en el equipo | 3.15.0 (`python` y `py`) | Detectado; no es la version objetivo del ai-service |
-| Python (ai-service) | 3.11.x; registrar version exacta | Pendiente; no usar la instalacion 3.15.0 como venv del servicio |
-| FastAPI | 0.135.1 | Fijado en `ai-service/requirements.txt`; instalación y ejecución pendientes |
-| Pydantic | 2.12.5 | Fijado en `ai-service/requirements.txt`; instalación y ejecución pendientes |
-| Uvicorn | 0.41.0 | Fijado en `ai-service/requirements.txt`; instalación y ejecución pendientes |
+| Python (ai-service) | 3.11.9 (instalado con `py install 3.11`) | Instalado; `ai-service/.venv` creado |
+| FastAPI | 0.135.1 | Fijado en `ai-service/requirements.txt`; instalado y probado |
+| SQLAlchemy | 2.1.9 | Fijado en `ai-service/requirements.txt`; instalado y probado |
+| Alembic | 1.20.1 | Fijado en `ai-service/requirements.txt`; migración `0001` aplicada |
+| Pydantic | 2.12.5 | Fijado en `ai-service/requirements.txt`; instalado y probado |
+| Uvicorn | 0.41.0 | Fijado en `ai-service/requirements.txt`; instalado y probado |
 | HTTPX | 0.28.1 | Fijado en `ai-service/requirements-dev.txt` para pruebas |
-| Pytest | 8.4.2 | Fijado en `ai-service/requirements-dev.txt`; pruebas escritas, no ejecutadas |
+| Pytest | 8.4.2 | Fijado en `ai-service/requirements-dev.txt`; 10 pruebas aprobadas |
 | Python (Applio) | La version requerida por el commit fijado; venv separado | Pendiente |
 | Applio | Commit o release concreto | Pendiente |
 | Piper | Version concreta y voces es_ES / es_MX concretas | Pendiente |

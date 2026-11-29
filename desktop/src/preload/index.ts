@@ -11,6 +11,18 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     ipcRenderer.on('ai-service:status', listener);
     return () => ipcRenderer.removeListener('ai-service:status', listener);
   },
-});
+  projects: Object.freeze({
+    list: () => ipcRenderer.invoke('projects:list'),
+    get: (id) => ipcRenderer.invoke('projects:get', id),
+    create: (input) => ipcRenderer.invoke('projects:create', input),
+    remove: (id) => ipcRenderer.invoke('projects:delete', id),
+  }),
+  datasets: Object.freeze({
+    list: (projectId) => ipcRenderer.invoke('datasets:list', projectId),
+    get: (id) => ipcRenderer.invoke('datasets:get', id),
+    create: (input) => ipcRenderer.invoke('datasets:create', input),
+    remove: (id) => ipcRenderer.invoke('datasets:delete', id),
+  }),
+} satisfies VoiceLabApi);
 
 contextBridge.exposeInMainWorld('voiceLab', voiceLabApi);

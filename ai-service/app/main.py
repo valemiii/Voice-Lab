@@ -12,7 +12,14 @@ from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy.orm import sessionmaker
+
+from app.api_v1 import router as v1_router
+from app.config import ensure_storage, load_settings
+from app.db import create_db_engine, run_migrations
 
 
 class HealthResponse(BaseModel):
@@ -54,7 +61,17 @@ async def lifespan(app: FastAPI):
     app.state.session_token = os.getenv("VOICELAB_SESSION_TOKEN", "")
     if not app.state.session_token:
         logger.warning("VOICELAB_SESSION_TOKEN no está configurado; las rutas protegidas rechazarán solicitudes")
-    yield
+    settings = load_settings()
+    ensure_storage(settings)
+    engine = create_db_engine(settings)
+    run_migrations(engine)
+    app.state.settings = settings
+    app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
+    logger.info("Base de datos lista en %s", settings.db_path)
+    try:
+        yield
+    finally:
+        engine.dispose()
 
 
 app = FastAPI(title="Voice Lab AI Service", version="0.1.0", lifespan=lifespan)
@@ -67,10 +84,32 @@ async def log_requests(request: Request, call_next):
     return response
 
 
+_VALIDATION_MESSAGES = {
+    "missing": "Campo obligatorio",
+    "string_too_short": "No puede estar vacío",
+    "string_too_long": "Es demasiado largo",
+    "string_type": "Debe ser texto",
+    "uuid_parsing": "Identificador inválido",
+    "uuid_type": "Identificador inválido",
+    "extra_forbidden": "Campo no permitido",
+    "json_invalid": "JSON inválido",
+}
+
+
+@app.exception_handler(RequestValidationError)
+async def explain_validation_error(_request: Request, exc: RequestValidationError):
+    errors = [
+        {
+            "field": ".".join(str(part) for part in error["loc"] if part not in ("body", "query", "path")),
+            "message": _VALIDATION_MESSAGES.get(error["type"], error["msg"]),
+        }
+        for error in exc.errors()
+    ]
+    return JSONResponse(status_code=422, content={"detail": "Datos inválidos", "errors": errors})
+
+
 @app.exception_handler(Exception)
 async def log_unhandled_exception(_request: Request, exc: Exception):
-    from fastapi.responses import JSONResponse
-
     logger.exception("Unhandled service error: %s", exc)
     return JSONResponse(status_code=500, content={"detail": "Error interno del servicio local"})
 
@@ -107,3 +146,6 @@ async def diagnostics() -> DiagnosticsResponse:
         ffmpeg=shutil.which("ffmpeg"),
         hardware=hardware,
     )
+
+
+app.include_router(v1_router, dependencies=[Depends(require_session_token)])

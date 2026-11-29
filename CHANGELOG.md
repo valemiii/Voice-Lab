@@ -5,6 +5,13 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 5: SQLAlchemy 2.1.9 + Alembic 1.20.1 sobre SQLite en `<datos>/db/voicelab.db`; migración inicial `0001` con las nueve tablas de la especificación.
+- Rutas `/v1/projects` y `/v1/datasets` (crear, listar, ver, borrar) protegidas por token; errores 422 en español con campo y motivo.
+- Electron pasa `VOICELAB_DATA_DIR` (`storage-dev` en desarrollo, `%APPDATA%/VoiceLab/storage` instalada) y expone proyectos y datasets por IPC con argumentos validados.
+- Python 3.11.9 instalado con el administrador `py`; `ai-service/.venv` creado y pruebas API ejecutadas.
+
+### Corregido
+- Electron ya no compara el PID de `/health` con el del hijo: en Windows el `python.exe` del venv es un lanzador con otro PID y la app nunca marcaba el servicio como disponible. Ahora verifica que el servicio acepte el token de sesión.
 - Servicio FastAPI local con `/health`, diagnósticos protegidos por token y registros estructurados.
 - Arranque/cierre del servicio desde Electron, comprobación de disponibilidad y estado visible en Inicio.
 - Entorno Python aislado preparable con `scripts/setup_ai_service.ps1`; dependencias fijadas y pruebas API escritas.

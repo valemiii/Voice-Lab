@@ -3,8 +3,58 @@ export type AiServiceStatus =
   | { state: 'available'; message: string }
   | { state: 'unavailable'; message: string };
 
+export interface Project {
+  id: string;
+  name: string;
+  description: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectInput {
+  name: string;
+  description?: string | null;
+}
+
+export type DatasetStatus = 'draft' | 'ready';
+
+export interface Dataset {
+  id: string;
+  project_id: string;
+  name: string;
+  status: DatasetStatus;
+  total_duration_seconds: number;
+  created_at: string;
+}
+
+export interface DatasetInput {
+  project_id: string;
+  name: string;
+}
+
+export interface ApiFieldError {
+  field: string;
+  message: string;
+}
+
+/** Resultado de una llamada al servicio local; los errores nunca se lanzan al renderer. */
+export type ApiResult<T> =
+  { ok: true; data: T } | { ok: false; status: number; message: string; errors?: ApiFieldError[] };
+
 export interface VoiceLabApi {
   getAppVersion: () => Promise<string>;
   getAiServiceStatus: () => Promise<AiServiceStatus>;
   onAiServiceStatus: (callback: (status: AiServiceStatus) => void) => () => void;
+  projects: {
+    list: () => Promise<ApiResult<Project[]>>;
+    get: (id: string) => Promise<ApiResult<Project>>;
+    create: (input: ProjectInput) => Promise<ApiResult<Project>>;
+    remove: (id: string) => Promise<ApiResult<null>>;
+  };
+  datasets: {
+    list: (projectId?: string) => Promise<ApiResult<Dataset[]>>;
+    get: (id: string) => Promise<ApiResult<Dataset>>;
+    create: (input: DatasetInput) => Promise<ApiResult<Dataset>>;
+    remove: (id: string) => Promise<ApiResult<null>>;
+  };
 }

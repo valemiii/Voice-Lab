@@ -1,0 +1,114 @@
+import type { ApiFieldError, ApiResult, DatasetInput, ProjectInput } from '../shared/voice-lab-api';
+
+/** Datos de conexión con el servicio Python; solo existen en el proceso principal. */
+export interface ServiceConnection {
+  baseUrl: string;
+  token: string;
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REQUEST_TIMEOUT_MS = 10_000;
+
+export class InvalidIpcArgument extends Error {}
+
+export function requireId(value: unknown): string {
+  if (typeof value !== 'string' || !UUID_PATTERN.test(value)) {
+    throw new InvalidIpcArgument('Identificador inválido');
+  }
+  return value;
+}
+
+function optionalString(value: unknown, field: string): string | null | undefined {
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'string') throw new InvalidIpcArgument(`${field} debe ser texto`);
+  return value;
+}
+
+function requireObject(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new InvalidIpcArgument('Datos inválidos');
+  }
+  return value as Record<string, unknown>;
+}
+
+/** Copia solo los campos conocidos; Python hace la validación completa (longitudes, vacíos). */
+export function toProjectInput(value: unknown): ProjectInput {
+  const input = requireObject(value);
+  return {
+    name: optionalString(input.name, 'name') ?? '',
+    description: optionalString(input.description, 'description') ?? null,
+  };
+}
+
+export function toDatasetInput(value: unknown): DatasetInput {
+  const input = requireObject(value);
+  return {
+    project_id: requireId(input.project_id),
+    name: optionalString(input.name, 'name') ?? '',
+  };
+}
+
+function isFieldErrors(value: unknown): value is ApiFieldError[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as ApiFieldError).field === 'string' &&
+        typeof (item as ApiFieldError).message === 'string',
+    )
+  );
+}
+
+export async function callService<T>(
+  connection: ServiceConnection | undefined,
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  body?: unknown,
+): Promise<ApiResult<T>> {
+  if (!connection) {
+    return { ok: false, status: 503, message: 'El servicio local todavía no está disponible.' };
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${connection.baseUrl}${path}`, {
+      method,
+      headers: {
+        'X-VoiceLab-Token': connection.token,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    return { ok: false, status: 503, message: 'No se pudo contactar el servicio local.' };
+  }
+
+  const payload: unknown = response.status === 204 ? null : await response.json().catch(() => null);
+  if (response.ok) return { ok: true, data: payload as T };
+
+  const detail =
+    typeof payload === 'object' && payload !== null && 'detail' in payload ? payload.detail : null;
+  const errors =
+    typeof payload === 'object' && payload !== null && 'errors' in payload
+      ? payload.errors
+      : undefined;
+  return {
+    ok: false,
+    status: response.status,
+    message: typeof detail === 'string' ? detail : `Error del servicio local (${response.status})`,
+    ...(isFieldErrors(errors) ? { errors } : {}),
+  };
+}
+
+export async function guardIpc<T>(handler: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  try {
+    return await handler();
+  } catch (error) {
+    if (error instanceof InvalidIpcArgument) {
+      return { ok: false, status: 400, message: error.message };
+    }
+    throw error;
+  }
+}

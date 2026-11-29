@@ -3,7 +3,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { delimiter, join, resolve } from 'node:path';
-import type { AiServiceStatus } from '../shared/voice-lab-api';
+import type { AiServiceStatus, Dataset, Project } from '../shared/voice-lab-api';
+import {
+  callService,
+  guardIpc,
+  requireId,
+  toDatasetInput,
+  toProjectInput,
+  type ServiceConnection,
+} from './service-api';
 
 const SERVICE_HOST = '127.0.0.1';
 const SERVICE_PORT = Number(process.env.VOICELAB_AI_PORT ?? 47831);
@@ -13,6 +21,7 @@ let serviceProcess: ChildProcess | undefined;
 let serviceStatus: AiServiceStatus = { state: 'starting', message: 'Iniciando servicio local…' };
 let shutdownStarted = false;
 let startupTask: Promise<void> | undefined;
+let serviceConnection: ServiceConnection | undefined;
 
 function publishServiceStatus(status: AiServiceStatus): void {
   serviceStatus = status;
@@ -36,8 +45,28 @@ function servicePaths(): { serviceDir: string; python: string } {
   };
 }
 
+function userDataDir(): string {
+  // Fuera del código: %APPDATA%/VoiceLab/storage instalada; ./storage-dev en desarrollo.
+  if (process.env.VOICELAB_DATA_DIR) return process.env.VOICELAB_DATA_DIR;
+  return app.isPackaged
+    ? join(app.getPath('appData'), 'VoiceLab', 'storage')
+    : resolve(app.getAppPath(), '..', 'storage-dev');
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolveWait) => setTimeout(resolveWait, milliseconds));
+}
+
+async function serviceAcceptsToken(baseUrl: string, token: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${baseUrl}/diagnostics`, {
+      headers: { 'X-VoiceLab-Token': token },
+      signal: AbortSignal.timeout(800),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 async function startAiService(): Promise<void> {
@@ -78,6 +107,7 @@ async function startAiServiceOnce(): Promise<void> {
         VOICELAB_HOST: SERVICE_HOST,
         VOICELAB_PORT: String(SERVICE_PORT),
         VOICELAB_SESSION_TOKEN: token,
+        VOICELAB_DATA_DIR: userDataDir(),
         PYTHONPATH: [serviceDir, process.env.PYTHONPATH].filter(Boolean).join(delimiter),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -99,6 +129,7 @@ async function startAiServiceOnce(): Promise<void> {
   child.once('exit', (code, signal) => {
     if (serviceProcess !== child) return;
     serviceProcess = undefined;
+    serviceConnection = undefined;
     if (!shutdownStarted) {
       publishServiceStatus({
         state: 'unavailable',
@@ -129,14 +160,16 @@ async function startAiServiceOnce(): Promise<void> {
       const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(800) });
       if (response.ok) {
         const health: unknown = await response.json();
+        // En Windows el python.exe del venv es un lanzador que crea otro proceso, así que
+        // el PID de /health no coincide con child.pid. Solo nuestro hijo conoce el token.
         if (
           typeof health === 'object' &&
           health !== null &&
           'service' in health &&
           health.service === 'voice-lab-ai' &&
-          'pid' in health &&
-          health.pid === child.pid
+          (await serviceAcceptsToken(baseUrl, token))
         ) {
+          serviceConnection = { baseUrl, token };
           publishServiceStatus({ state: 'available', message: 'Servicio de IA disponible' });
           return;
         }
@@ -166,6 +199,7 @@ async function stopAiService(): Promise<void> {
   ]);
   if (child.exitCode === null) child.kill('SIGKILL');
   if (serviceProcess === child) serviceProcess = undefined;
+  serviceConnection = undefined;
 }
 
 function createWindow(): void {
@@ -206,6 +240,38 @@ function createWindow(): void {
 
 ipcMain.handle('app:get-version', () => app.getVersion());
 ipcMain.handle('ai-service:get-status', () => serviceStatus);
+
+ipcMain.handle('projects:list', () =>
+  guardIpc(() => callService<Project[]>(serviceConnection, 'GET', '/v1/projects')),
+);
+ipcMain.handle('projects:get', (_event, id: unknown) =>
+  guardIpc(() => callService<Project>(serviceConnection, 'GET', `/v1/projects/${requireId(id)}`)),
+);
+ipcMain.handle('projects:create', (_event, input: unknown) =>
+  guardIpc(() =>
+    callService<Project>(serviceConnection, 'POST', '/v1/projects', toProjectInput(input)),
+  ),
+);
+ipcMain.handle('projects:delete', (_event, id: unknown) =>
+  guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/projects/${requireId(id)}`)),
+);
+ipcMain.handle('datasets:list', (_event, projectId: unknown) =>
+  guardIpc(() => {
+    const query = projectId === undefined ? '' : `?project_id=${requireId(projectId)}`;
+    return callService<Dataset[]>(serviceConnection, 'GET', `/v1/datasets${query}`);
+  }),
+);
+ipcMain.handle('datasets:get', (_event, id: unknown) =>
+  guardIpc(() => callService<Dataset>(serviceConnection, 'GET', `/v1/datasets/${requireId(id)}`)),
+);
+ipcMain.handle('datasets:create', (_event, input: unknown) =>
+  guardIpc(() =>
+    callService<Dataset>(serviceConnection, 'POST', '/v1/datasets', toDatasetInput(input)),
+  ),
+);
+ipcMain.handle('datasets:delete', (_event, id: unknown) =>
+  guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/datasets/${requireId(id)}`)),
+);
 
 const hasSingleInstance = app.requestSingleInstanceLock();
 if (!hasSingleInstance) {

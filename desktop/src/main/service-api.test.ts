@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  callService,
+  guardIpc,
+  InvalidIpcArgument,
+  requireId,
+  toDatasetInput,
+  toProjectInput,
+} from './service-api';
+
+const connection = { baseUrl: 'http://127.0.0.1:1', token: 'secreto' };
+const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('validación de argumentos IPC', () => {
+  it('acepta solo UUID como identificador', () => {
+    expect(requireId(ID)).toBe(ID);
+    expect(() => requireId('../../etc')).toThrow(InvalidIpcArgument);
+    expect(() => requireId(42)).toThrow(InvalidIpcArgument);
+  });
+
+  it('copia solo los campos conocidos', () => {
+    expect(toProjectInput({ name: 'Voz', admin: true })).toEqual({
+      name: 'Voz',
+      description: null,
+    });
+    expect(toDatasetInput({ project_id: ID, name: 'D', extra: 1 })).toEqual({
+      project_id: ID,
+      name: 'D',
+    });
+    expect(() => toProjectInput('texto')).toThrow(InvalidIpcArgument);
+    expect(() => toProjectInput({ name: 5 })).toThrow(InvalidIpcArgument);
+  });
+
+  it('convierte un argumento inválido en un error 400 sin llamar al servicio', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const result = await guardIpc(() => callService(connection, 'GET', `/x/${requireId('mal')}`));
+    expect(result).toEqual({ ok: false, status: 400, message: 'Identificador inválido' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('callService', () => {
+  it('envía el token y devuelve los datos', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json([{ id: ID }]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await callService(connection, 'GET', '/v1/projects');
+
+    expect(result).toEqual({ ok: true, data: [{ id: ID }] });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://127.0.0.1:1/v1/projects');
+    expect(init.headers).toEqual({ 'X-VoiceLab-Token': 'secreto' });
+  });
+
+  it('traslada los errores de validación del servicio', async () => {
+    const body = {
+      detail: 'Datos inválidos',
+      errors: [{ field: 'name', message: 'Campo obligatorio' }],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body, { status: 422 })));
+
+    const result = await callService(connection, 'POST', '/v1/projects', {});
+
+    expect(result).toEqual({
+      ok: false,
+      status: 422,
+      message: 'Datos inválidos',
+      errors: body.errors,
+    });
+  });
+
+  it('responde 503 si el servicio no está listo o no contesta', async () => {
+    expect(await callService(undefined, 'GET', '/v1/projects')).toMatchObject({
+      ok: false,
+      status: 503,
+    });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')));
+    expect(await callService(connection, 'GET', '/v1/projects')).toMatchObject({
+      ok: false,
+      status: 503,
+    });
+  });
+
+  it('acepta respuestas 204 sin cuerpo', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+    expect(await callService(connection, 'DELETE', `/v1/projects/${ID}`)).toEqual({
+      ok: true,
+      data: null,
+    });
+  });
+});
