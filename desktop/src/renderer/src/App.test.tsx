@@ -1,6 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Job } from '../../shared/voice-lab-api';
 import App from './App';
 import { JobIndicator } from './components';
 
@@ -25,6 +26,12 @@ describe('navegación de Voice Lab', () => {
           chooseDataDir: vi.fn(),
           resetDataDir: vi.fn(),
           cleanupTemp: vi.fn(),
+        },
+        jobs: {
+          list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
+          get: vi.fn(),
+          cancel: vi.fn(),
+          startTest: vi.fn(),
         },
       },
     });
@@ -113,5 +120,65 @@ describe('navegación de Voice Lab', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('dentro de la carpeta');
     expect(screen.getByText('C:\Datos\VoiceLab')).toBeTruthy();
+  });
+
+  it('retoma el trabajo de prueba al volver a Configuración', async () => {
+    const user = userEvent.setup();
+    const running: Job = {
+      id: '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b',
+      type: 'sleep',
+      status: 'running',
+      progress: 50,
+      current_stage: 'Esperando',
+      message: null,
+      error_code: null,
+      error_message: null,
+      created_at: '2026-11-28T10:00:00',
+      started_at: '2026-11-28T10:00:01',
+      finished_at: null,
+    };
+    vi.mocked(window.voiceLab.jobs.startTest).mockResolvedValue({ ok: true, data: running });
+    vi.mocked(window.voiceLab.jobs.get).mockResolvedValue({ ok: true, data: running });
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Configuración' }));
+    await user.click(screen.getByRole('button', { name: 'Iniciar trabajo de prueba' }));
+    expect(await screen.findByText('50 %')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Historial' }));
+    expect(screen.queryByText('50 %')).toBeNull();
+    vi.mocked(window.voiceLab.jobs.list).mockResolvedValue({ ok: true, data: [running] });
+    await user.click(screen.getByRole('button', { name: 'Configuración' }));
+
+    expect(await screen.findByText('50 %')).toBeTruthy();
+    const start = screen.getByRole('button', { name: 'Iniciar trabajo de prueba' });
+    expect((start as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('sigue mostrando el último trabajo cancelado al volver', async () => {
+    const user = userEvent.setup();
+    const cancelled: Job = {
+      id: '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b',
+      type: 'sleep',
+      status: 'cancelled',
+      progress: 40,
+      current_stage: 'Esperando',
+      message: 'Cancelado por la usuaria',
+      error_code: null,
+      error_message: null,
+      created_at: '2026-11-28T10:00:00',
+      started_at: '2026-11-28T10:00:01',
+      finished_at: '2026-11-28T10:00:05',
+    };
+    vi.mocked(window.voiceLab.jobs.list).mockResolvedValue({ ok: true, data: [cancelled] });
+    vi.mocked(window.voiceLab.jobs.get).mockResolvedValue({ ok: true, data: cancelled });
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: 'Configuración' }));
+
+    expect(await screen.findByText('Cancelado por la usuaria')).toBeTruthy();
+    expect(screen.getByText('Cancelado')).toBeTruthy();
+    const start = screen.getByRole('button', { name: 'Iniciar trabajo de prueba' });
+    expect((start as HTMLButtonElement).disabled).toBe(false);
   });
 });

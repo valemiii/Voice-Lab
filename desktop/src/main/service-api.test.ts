@@ -4,6 +4,7 @@ import {
   guardIpc,
   InvalidIpcArgument,
   requireId,
+  requireSeconds,
   toDatasetInput,
   toProjectInput,
 } from './service-api';
@@ -18,6 +19,13 @@ describe('validación de argumentos IPC', () => {
     expect(requireId(ID)).toBe(ID);
     expect(() => requireId('../../etc')).toThrow(InvalidIpcArgument);
     expect(() => requireId(42)).toThrow(InvalidIpcArgument);
+  });
+
+  it('limita la duración del trabajo de prueba', () => {
+    expect(requireSeconds(10)).toBe(10);
+    for (const bad of [0, -1, 121, Number.NaN, '10', undefined]) {
+      expect(() => requireSeconds(bad)).toThrow(InvalidIpcArgument);
+    }
   });
 
   it('copia solo los campos conocidos', () => {

@@ -11,8 +11,18 @@ from sqlalchemy.orm import Session
 
 from app.config import STORAGE_SUBDIRS
 from app.db import get_session
-from app.models import Dataset, DatasetFile, Project
-from app.schemas import CleanupResult, DatasetCreate, DatasetRead, ProjectCreate, ProjectRead, StorageInfo
+from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
+from app.models import Dataset, DatasetFile, Job, Project
+from app.schemas import (
+    CleanupResult,
+    DatasetCreate,
+    DatasetRead,
+    JobRead,
+    ProjectCreate,
+    ProjectRead,
+    SleepJobCreate,
+    StorageInfo,
+)
 from app.storage import cleanup_temp, temp_size_bytes
 
 router = APIRouter(prefix="/v1")
@@ -107,3 +117,36 @@ def storage_info(request: Request) -> StorageInfo:
 def clean_temp(request: Request) -> CleanupResult:
     # Solo temp/; datasets, models y outputs quedan fuera del alcance de esta función.
     return CleanupResult(removed=cleanup_temp(request.app.state.settings))
+
+
+def _jobs(request: Request) -> JobManager:
+    return request.app.state.job_manager
+
+
+@router.get("/jobs", response_model=list[JobRead])
+def list_jobs(session: DbSession, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[Job]:
+    return list(session.scalars(select(Job).order_by(Job.created_at.desc()).limit(limit)))
+
+
+@router.get("/jobs/{job_id}", response_model=JobRead)
+def get_job(job_id: UUID, session: DbSession) -> Job:
+    return _get_or_404(session, Job, job_id, "Trabajo")
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=JobRead)
+def cancel_job(job_id: UUID, request: Request, session: DbSession) -> Job:
+    try:
+        _jobs(request).cancel(str(job_id))
+    except JobNotFound:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trabajo no encontrado") from None
+    except JobAlreadyFinished:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="El trabajo ya terminó") from None
+    session.expire_all()
+    return _get_or_404(session, Job, job_id, "Trabajo")
+
+
+@router.post("/jobs/sleep", response_model=JobRead, status_code=status.HTTP_202_ACCEPTED)
+def start_sleep_job(payload: SleepJobCreate, request: Request, session: DbSession) -> Job:
+    """Trabajo de prueba: permite comprobar la cola, el progreso y la cancelación."""
+    job_id = _jobs(request).submit("sleep", payload.model_dump())
+    return _get_or_404(session, Job, UUID(job_id), "Trabajo")

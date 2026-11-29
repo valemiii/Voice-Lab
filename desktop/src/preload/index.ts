@@ -17,6 +17,12 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     resetDataDir: () => ipcRenderer.invoke('settings:reset-data-dir'),
     cleanupTemp: () => ipcRenderer.invoke('storage:cleanup-temp'),
   }),
+  jobs: Object.freeze({
+    list: () => ipcRenderer.invoke('jobs:list'),
+    get: (id) => ipcRenderer.invoke('jobs:get', id),
+    cancel: (id) => ipcRenderer.invoke('jobs:cancel', id),
+    startTest: (seconds) => ipcRenderer.invoke('jobs:start-test', seconds),
+  }),
   projects: Object.freeze({
     list: () => ipcRenderer.invoke('projects:list'),
     get: (id) => ipcRenderer.invoke('projects:get', id),

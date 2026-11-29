@@ -1,7 +1,7 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Bloque B / Paso 6 (almacenamiento de archivos)
-Rama: `feature/bloque-b` | Paso 5 en `cb462ab`; Paso 6 en el commit siguiente
+Ultimo bloque/paso implementado: Bloque B / Paso 7 (cola de trabajos)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`; Paso 7 en el commit siguiente
 Fecha: 2026-11-28
 
 ## Mi equipo
@@ -25,14 +25,19 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Limpieza de `temp/` al arrancar y desde Configuracion; no toca datasets, models, outputs ni db, y quita una union sin borrar su destino (prueba automatica).
 - Pantalla Configuracion con carpeta de datos, cambio por dialogo nativo, vuelta a la predeterminada y limpieza de temporales.
 - [TU PRUEBA] 2026-11-28: la usuaria eligio otra carpeta desde Configuracion y se crearon las subcarpetas de datos en ella.
+- Paso 7: cola de trabajos en procesos aparte con progreso real, etapa, mensaje y log por trabajo. Probado con pytest: exito, fallo, cancelacion en curso (< 5 s) y en cola, un solo trabajo pesado a la vez, arranque del siguiente al liberarse el hueco y huerfanos -> failed tras reiniciar.
+- Job Objects de Windows: prueba automatica de que cerrar o terminar el grupo mata hijo y nieto. Prueba manual con uvicorn real: tras matar el servicio con un trabajo de 60 s en curso quedaron 0 procesos (antes de la correccion el trabajo quedaba huerfano).
+- `JobStatus` en React probado con temporizadores simulados (consulta cada segundo, se detiene al terminar, no inventa porcentajes, cancela).
+- [TU PRUEBA] 2026-11-28: la usuaria lanzo el trabajo de prueba, cambio de seccion y al volver seguia el progreso; tambien lo cancelo y quedo "Cancelado". La tarjeta muestra siempre el ultimo trabajo de prueba en cualquier estado.
 - Electron expone proyectos y datasets por IPC (`window.voiceLab.projects` / `.datasets`) con identificadores validados como UUID.
 
 ## Que esta simulado o pendiente
 
+- No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga; la logica existe pero solo se cubre indirectamente.
 - [TU PRUEBA] Abrir la app con `npm run dev`, comprobar que Inicio muestra "Servicio de IA disponible" y que al cerrar la ventana no queda `python.exe` de uvicorn en el Administrador de tareas. La prueba automatica se corto a los 40 s; la ventana no fue vista por una persona.
 - Aun no hay pantalla que use proyectos/datasets ni importacion de audio: llega en el Paso 8 (usara `store_copy` y `probe_audio`).
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
-- Motores de voz y cola de trabajos (Paso 7) pendientes.
+- Motores de voz pendientes. Los trabajos no guardan sus parametros, asi que los que quedan en cola al cerrar no se reanudan: pasan a failed.
 - Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
 
 ## Como instalar y ejecutar (comandos exactos)
@@ -61,11 +66,12 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-11-28) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 36 pruebas (Paso 5 + safe_path, copias, limpieza, uniones, ffprobe con audio real) |
+| Pruebas API (2026-11-28) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 45 pruebas (Pasos 5-7: base, almacenamiento, ffprobe real, cola, cancelacion, huerfanos, Job Objects) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 18 pruebas (interfaz, Configuracion, IPC/servicio, carpeta de datos) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 26 pruebas (interfaz, Configuracion, JobStatus, IPC/servicio, carpeta de datos) |
+| Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35-40 s (Pasos 5 y 6) | Servicio arrancado, verificado por token y temp limpiado; sin procesos residuales |
 | Patrones de exclusion | `git check-ignore` con ejemplos de audio, modelo y entornos | Aprobado (Paso 1) |
@@ -84,4 +90,4 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-PASO 7: cola de trabajos (JobManager en procesos aparte, `/v1/jobs/{id}`, cancelar, huerfanos a failed, trabajo "sleep" y componente JobStatus).
+PASO 8: pantalla "Mis proyectos de voz" con importacion y analisis de grabaciones (`POST /v1/audio/analyze`, avisos de clipping/silencio/volumen) [TU PRUEBA] y etiqueta `bloque-B`.

@@ -20,7 +20,8 @@ from sqlalchemy.orm import sessionmaker
 from app.api_v1 import router as v1_router
 from app.config import ensure_storage, load_settings
 from app.db import create_db_engine, run_migrations
-from app.storage import cleanup_temp
+from app.jobs.manager import JobManager
+from app.storage import cleanup_temp, safe_path
 
 
 class HealthResponse(BaseModel):
@@ -68,12 +69,21 @@ async def lifespan(app: FastAPI):
     run_migrations(engine)
     app.state.settings = settings
     app.state.session_factory = sessionmaker(engine, expire_on_commit=False)
+    job_manager = JobManager(
+        app.state.session_factory,
+        safe_path(settings.data_dir, "logs", "jobs"),
+        max_heavy=int(os.getenv("VOICELAB_MAX_HEAVY_JOBS", "1")),
+    )
+    job_manager.recover_orphans()
+    job_manager.start()
+    app.state.job_manager = job_manager
     logger.info("Base de datos lista en %s", settings.db_path)
     # Al arrancar no hay trabajos vivos: lo que quede en temp/ es de una sesión anterior.
     logger.info("Temporales eliminados al iniciar: %s", cleanup_temp(settings))
     try:
         yield
     finally:
+        job_manager.shutdown()
         engine.dispose()
 
 

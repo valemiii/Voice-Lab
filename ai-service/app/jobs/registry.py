@@ -1,0 +1,34 @@
+"""Tipos de trabajo conocidos. Los motores (entrenamiento, conversión, TTS) se añadirán aquí."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from app.jobs.worker import JobContext, JobFailure, JobFunction
+
+
+@dataclass(frozen=True)
+class JobType:
+    function: JobFunction
+    # Los trabajos pesados (entrenar, convertir) comparten un límite de concurrencia.
+    heavy: bool
+
+
+def sleep_job(context: JobContext, params: dict[str, Any]) -> None:
+    """Trabajo de prueba: espera `seconds` informando progreso real de 0 a 100."""
+    seconds = float(params["seconds"])
+    steps = max(1, int(seconds * 4))
+    context.progress(0, "Esperando", f"Trabajo de prueba de {seconds:g} s")
+    for step in range(1, steps + 1):
+        context.wait(seconds / steps)
+        context.progress(step * 100 / steps, "Esperando")
+        context.log(f"Paso {step}/{steps}")
+    if params.get("fail"):
+        raise JobFailure("test_failure", "Fallo simulado del trabajo de prueba")
+    context.progress(100, "Terminado", "Trabajo de prueba completado")
+
+
+JOB_TYPES: dict[str, JobType] = {
+    "sleep": JobType(function=sleep_job, heavy=True),
+}

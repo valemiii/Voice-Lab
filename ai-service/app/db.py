@@ -14,7 +14,7 @@ from app.config import SERVICE_DIR, Settings
 
 
 def create_db_engine(settings: Settings) -> Engine:
-    engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})
+    engine = create_engine(settings.database_url, connect_args={"check_same_thread": False, "timeout": 15})
 
     @event.listens_for(engine, "connect")
     def _enable_foreign_keys(dbapi_connection, _record) -> None:  # pragma: no cover - trivial

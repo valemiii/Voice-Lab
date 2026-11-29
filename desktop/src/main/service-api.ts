@@ -18,6 +18,13 @@ export function requireId(value: unknown): string {
   return value;
 }
 
+export function requireSeconds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 120) {
+    throw new InvalidIpcArgument('Duración inválida');
+  }
+  return value;
+}
+
 function optionalString(value: unknown, field: string): string | null | undefined {
   if (value === undefined || value === null) return value;
   if (typeof value !== 'string') throw new InvalidIpcArgument(`${field} debe ser texto`);

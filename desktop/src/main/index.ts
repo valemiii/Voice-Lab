@@ -7,6 +7,7 @@ import type {
   AiServiceStatus,
   ApiResult,
   Dataset,
+  Job,
   Project,
   StorageSettings,
 } from '../shared/voice-lab-api';
@@ -15,6 +16,7 @@ import {
   callService,
   guardIpc,
   requireId,
+  requireSeconds,
   toDatasetInput,
   toProjectInput,
   type ServiceConnection,
@@ -324,6 +326,23 @@ ipcMain.handle('settings:reset-data-dir', () => applyDataDir(undefined));
 ipcMain.handle('storage:cleanup-temp', () =>
   guardIpc(() =>
     callService<{ removed: number }>(serviceConnection, 'POST', '/v1/storage/temp/cleanup'),
+  ),
+);
+
+ipcMain.handle('jobs:list', () =>
+  guardIpc(() => callService<Job[]>(serviceConnection, 'GET', '/v1/jobs')),
+);
+ipcMain.handle('jobs:get', (_event, id: unknown) =>
+  guardIpc(() => callService<Job>(serviceConnection, 'GET', `/v1/jobs/${requireId(id)}`)),
+);
+ipcMain.handle('jobs:cancel', (_event, id: unknown) =>
+  guardIpc(() => callService<Job>(serviceConnection, 'POST', `/v1/jobs/${requireId(id)}/cancel`)),
+);
+ipcMain.handle('jobs:start-test', (_event, seconds: unknown) =>
+  guardIpc(() =>
+    callService<Job>(serviceConnection, 'POST', '/v1/jobs/sleep', {
+      seconds: requireSeconds(seconds),
+    }),
   ),
 );
 

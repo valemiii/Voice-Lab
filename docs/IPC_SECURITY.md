@@ -14,6 +14,8 @@ preload expone exclusivamente:
   conocidos y reenvía la llamada a `/v1` con el token. Devuelven
   `{ ok: true, data }` o `{ ok: false, status, message, errors? }`; nunca
   exponen la URL ni el token.
+- `jobs.list/get/cancel/startTest`. Los identificadores deben ser UUID y la
+  duración del trabajo de prueba está limitada a 0-120 s.
 - `settings.getStorage/chooseDataDir/resetDataDir/cleanupTemp`. La carpeta
   solo se elige con el diálogo nativo del proceso principal (el renderer no
   envía rutas); se rechaza si está dentro del programa o no admite escritura.

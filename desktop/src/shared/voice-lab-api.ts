@@ -41,6 +41,23 @@ export interface ApiFieldError {
 export type ApiResult<T> =
   { ok: true; data: T } | { ok: false; status: number; message: string; errors?: ApiFieldError[] };
 
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface Job {
+  id: string;
+  type: string;
+  status: JobState;
+  /** 0..100 si es medible; null si el progreso es indeterminado. */
+  progress: number | null;
+  current_stage: string | null;
+  message: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -60,6 +77,13 @@ export interface VoiceLabApi {
     chooseDataDir: () => Promise<ApiResult<StorageSettings> | null>;
     resetDataDir: () => Promise<ApiResult<StorageSettings>>;
     cleanupTemp: () => Promise<ApiResult<{ removed: number }>>;
+  };
+  jobs: {
+    list: () => Promise<ApiResult<Job[]>>;
+    get: (id: string) => Promise<ApiResult<Job>>;
+    cancel: (id: string) => Promise<ApiResult<Job>>;
+    /** Trabajo de prueba que espera `seconds` con progreso real. */
+    startTest: (seconds: number) => Promise<ApiResult<Job>>;
   };
   projects: {
     list: () => Promise<ApiResult<Project[]>>;

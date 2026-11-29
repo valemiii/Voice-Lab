@@ -5,6 +5,11 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 7: `JobManager` (`ai-service/app/jobs/`) que ejecuta cada trabajo en un proceso aparte (spawn), guarda estado, progreso, etapa y mensaje en `jobs` y un log por trabajo en `logs/jobs/<id>.log`. Un solo trabajo pesado a la vez (`VOICELAB_MAX_HEAVY_JOBS`).
+- `GET /v1/jobs`, `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel` y el trabajo de prueba `POST /v1/jobs/sleep` con progreso real.
+- Cada trabajo vive en un Job Object de Windows con "matar al cerrar": si el servicio muere, Windows termina el trabajo y todos sus subprocesos; cancelar termina el árbol completo si el trabajo no se detiene en 5 s.
+- Al iniciar, los trabajos que quedaron en curso o en cola pasan a `failed` con un mensaje que lo explica.
+- Componente React `JobStatus` (consulta cada segundo, porcentaje solo si es real, cancelar) y tarjeta "Prueba de trabajos" en Configuración.
 - Paso 6: `ai-service/app/storage.py` con `safe_path()` (rechaza `..`, rutas absolutas, unidades, UNC, nulos y uniones que salen de la carpeta), copias con nombre uuid en modo exclusivo, SHA-256 y rutas relativas con `/`.
 - Validación de audio por extensión y por contenido real con ffprobe (WAV, MP3, FLAC, M4A); rechaza archivos vacíos, dañados o con extensión que no corresponde.
 - Limpieza de `temp/` al iniciar el servicio y bajo demanda (`POST /v1/storage/temp/cleanup`); no sigue enlaces ni uniones de Windows. `GET /v1/storage` informa carpeta y tamaño de temporales.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ApiResult, StorageSettings } from '../../shared/voice-lab-api';
+import type { ApiResult, Job, StorageSettings } from '../../shared/voice-lab-api';
+import { isFinalJob, JobStatus } from './JobStatus';
 import { Button, Card, ErrorState } from './components';
 
 function formatBytes(bytes: number): string {
@@ -130,6 +131,74 @@ export function SettingsPanel() {
         Cambiar de carpeta no mueve ni borra los datos de la anterior. Limpiar temporales solo
         afecta a la subcarpeta temp; tus grabaciones, modelos y resultados no se tocan.
       </p>
+    </Card>
+  );
+}
+
+const TEST_JOB_SECONDS = 10;
+
+/** Diagnóstico de la cola: un trabajo de prueba con progreso real y cancelable. */
+export function JobTestCard() {
+  const [job, setJob] = useState<Job | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState('');
+
+  // El trabajo vive en el servicio aunque la tarjeta se desmonte: al volver, se retoma.
+  useEffect(() => {
+    let active = true;
+    window.voiceLab.jobs
+      .list()
+      .then((result) => {
+        if (!active || !result.ok) return;
+        // La lista viene del más reciente al más antiguo: se muestra el último, termine como termine.
+        const latest = result.data.find((item) => item.type === 'sleep');
+        if (latest) {
+          setJob(latest);
+          setRunning(!isFinalJob(latest));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function start() {
+    setError('');
+    const result = await window.voiceLab.jobs.startTest(TEST_JOB_SECONDS).catch(() => null);
+    if (result?.ok) {
+      setJob(result.data);
+      setRunning(true);
+    } else {
+      setError(result ? result.message : 'No se pudo iniciar el trabajo de prueba.');
+    }
+  }
+
+  return (
+    <Card className="settings-card">
+      <div className="card-heading">
+        <div>
+          <h2>Prueba de trabajos</h2>
+          <p>
+            Lanza un trabajo de {TEST_JOB_SECONDS} segundos en segundo plano. Mientras corre puedes
+            navegar por la aplicación o cancelarlo.
+          </p>
+        </div>
+      </div>
+      {error && <ErrorState message={error} />}
+      {job && (
+        <JobStatus
+          key={job.id}
+          jobId={job.id}
+          initialJob={job}
+          onFinished={() => setRunning(false)}
+        />
+      )}
+      <div className="settings-actions">
+        <Button variant="secondary" disabled={running} onClick={() => void start()}>
+          Iniciar trabajo de prueba
+        </Button>
+      </div>
     </Card>
   );
 }
