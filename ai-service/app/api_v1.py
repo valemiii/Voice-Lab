@@ -1,29 +1,34 @@
-"""Rutas /v1 de proyectos y datasets. Todas exigen el token de sesión."""
+"""Rutas /v1 (proyectos, datasets, grabaciones, almacenamiento y trabajos). Todas exigen el token."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import exists, select
+from sqlalchemy import exists, literal_column, select
 from sqlalchemy.orm import Session
 
 from app.config import STORAGE_SUBDIRS
 from app.db import get_session
+from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
-from app.models import Dataset, DatasetFile, Job, Project
+from app.models import Dataset, DatasetFile, FileValidationStatus, Job, Project
 from app.schemas import (
+    AudioAnalysisRead,
     CleanupResult,
     DatasetCreate,
+    DatasetFileRead,
     DatasetRead,
     JobRead,
     ProjectCreate,
     ProjectRead,
     SleepJobCreate,
+    SourceFile,
     StorageInfo,
 )
-from app.storage import cleanup_temp, temp_size_bytes
+from app.storage import AudioValidationError, cleanup_temp, from_relative, store_copy, temp_size_bytes
 
 router = APIRouter(prefix="/v1")
 DbSession = Annotated[Session, Depends(get_session)]
@@ -150,3 +155,124 @@ def start_sleep_job(payload: SleepJobCreate, request: Request, session: DbSessio
     """Trabajo de prueba: permite comprobar la cola, el progreso y la cancelación."""
     job_id = _jobs(request).submit("sleep", payload.model_dump())
     return _get_or_404(session, Job, UUID(job_id), "Trabajo")
+
+
+def _source(payload: SourceFile) -> Path:
+    path = Path(payload.path)
+    if not path.is_absolute():
+        raise HTTPException(status_code=422, detail="La ruta del archivo debe ser absoluta")
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="No se encontró el archivo")
+    return path
+
+
+def _analysis_read(analysis: AudioAnalysis) -> AudioAnalysisRead:
+    probe = analysis.probe
+    return AudioAnalysisRead(
+        container=probe.container,
+        codec=probe.codec,
+        duration_seconds=probe.duration_seconds,
+        sample_rate=probe.sample_rate,
+        channels=probe.channels,
+        size_bytes=probe.size_bytes,
+        mean_volume_db=analysis.mean_volume_db,
+        max_volume_db=analysis.max_volume_db,
+        clipped_samples=analysis.clipped_samples,
+        silence_seconds=analysis.silence_seconds,
+        warnings=analysis.warnings,
+    )
+
+
+@router.post("/audio/analyze", response_model=AudioAnalysisRead)
+def analyze(payload: SourceFile) -> AudioAnalysisRead:
+    """Analiza un archivo sin copiarlo ni modificarlo."""
+    try:
+        return _analysis_read(analyze_audio(_source(payload)))
+    except AudioValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+def _refresh_total(session: Session, dataset: Dataset) -> None:
+    durations = session.scalars(select(DatasetFile.duration_seconds).where(DatasetFile.dataset_id == dataset.id))
+    dataset.total_duration_seconds = round(sum(d or 0.0 for d in durations), 3)
+
+
+@router.get("/datasets/{dataset_id}/files", response_model=list[DatasetFileRead])
+def list_dataset_files(dataset_id: UUID, session: DbSession) -> list[DatasetFile]:
+    _get_or_404(session, Dataset, dataset_id, "Dataset")
+    query = select(DatasetFile).where(DatasetFile.dataset_id == str(dataset_id)).order_by(literal_column("dataset_files.rowid"))
+    return list(session.scalars(query))
+
+
+@router.post("/datasets/{dataset_id}/files", response_model=DatasetFileRead, status_code=status.HTTP_201_CREATED)
+def import_dataset_file(dataset_id: UUID, payload: SourceFile, request: Request, session: DbSession) -> DatasetFile:
+    """Analiza el archivo, copia el original a datasets/<id>/originals y lo registra.
+
+    El archivo de la usuaria solo se lee. Si no es un audio válido no se copia nada.
+    """
+    dataset = _get_or_404(session, Dataset, dataset_id, "Dataset")
+    source = _source(payload)
+    try:
+        analysis = analyze_audio(source)
+    except AudioValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    stored = store_copy(request.app.state.settings, source, "datasets", dataset.id, "originals")
+    duplicate = session.scalar(
+        select(DatasetFile).where(DatasetFile.dataset_id == dataset.id, DatasetFile.checksum == stored.sha256)
+    )
+    if duplicate is not None:
+        stored.path.unlink(missing_ok=True)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Este audio ya está en el dataset como «{duplicate.original_name}».",
+        )
+
+    probe = analysis.probe
+    record = DatasetFile(
+        dataset_id=dataset.id,
+        original_name=source.name[:255],
+        stored_path=stored.relative_path,
+        format=source.suffix.lower().lstrip("."),
+        duration_seconds=probe.duration_seconds,
+        sample_rate=probe.sample_rate,
+        channels=probe.channels,
+        validation_status=FileValidationStatus.WARNING if analysis.warnings else FileValidationStatus.ACCEPTED,
+        warnings=analysis.warnings,
+        checksum=stored.sha256,
+    )
+    session.add(record)
+    session.flush()
+    _refresh_total(session, dataset)
+    try:
+        session.commit()
+    except Exception:
+        stored.path.unlink(missing_ok=True)
+        raise
+    session.refresh(record)
+    return record
+
+
+@router.delete("/datasets/{dataset_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_dataset_file(dataset_id: UUID, file_id: UUID, request: Request, session: DbSession) -> Response:
+    """Quita el archivo del dataset y borra SU COPIA interna. El original de la usuaria no se toca."""
+    dataset = _get_or_404(session, Dataset, dataset_id, "Dataset")
+    record = _get_or_404(session, DatasetFile, file_id, "Archivo")
+    if record.dataset_id != dataset.id:
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+    copy = from_relative(request.app.state.settings, record.stored_path)
+    session.delete(record)
+    session.flush()
+    _refresh_total(session, dataset)
+    session.commit()
+    copy.unlink(missing_ok=True)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/datasets/{dataset_id}/files/{file_id}/location")
+def dataset_file_location(dataset_id: UUID, file_id: UUID, request: Request, session: DbSession) -> dict[str, str]:
+    """Ruta absoluta de la copia interna; la usa el proceso principal para reproducirla."""
+    record = _get_or_404(session, DatasetFile, file_id, "Archivo")
+    if record.dataset_id != str(dataset_id):
+        raise HTTPException(status_code=404, detail="Archivo no encontrado")
+    return {"path": str(from_relative(request.app.state.settings, record.stored_path))}

@@ -42,6 +42,8 @@ Todo funciona sin internet una vez instalado.
 
 Leer `HANDOFF.md`, `docs/VERSIONS.md` y el bloque correspondiente de `docs/GUIA_COPILOT.txt`. Ejecutar las pruebas existentes antes de tocar codigo y reportar si alguna falla.
 
+Si `HANDOFF.md` tiene una seccion "LEER PRIMERO" con una prueba pendiente de la usuaria, empezar por ahi: cuando diga "continuemos" o "sigue", guiarla paso a paso para hacer esa prueba y no avanzar de paso hasta que confirme el resultado.
+
 ## Cuando un paso diga [TU PRUEBA]
 
 Detenerte, explicarle a la usuaria exactamente que ejecutar en su PC y que resultado esperar, y esperar a que pegue la salida antes de continuar.

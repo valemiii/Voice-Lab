@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { AiServiceStatus, VoiceLabApi } from '../shared/voice-lab-api';
 
 const voiceLabApi: VoiceLabApi = Object.freeze({
@@ -34,6 +34,17 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     get: (id) => ipcRenderer.invoke('datasets:get', id),
     create: (input) => ipcRenderer.invoke('datasets:create', input),
     remove: (id) => ipcRenderer.invoke('datasets:delete', id),
+    files: (datasetId) => ipcRenderer.invoke('datasets:files', datasetId),
+    chooseAndImport: (datasetId) => ipcRenderer.invoke('datasets:choose-and-import', datasetId),
+    importDropped: (datasetId, files) => {
+      // Solo un File real del arrastre tiene ruta; un File creado en la página devuelve ''.
+      const paths = Array.from(files, (file) => webUtils.getPathForFile(file)).filter(Boolean);
+      return ipcRenderer.invoke('datasets:import-dropped', datasetId, paths);
+    },
+    removeFile: (datasetId, fileId) =>
+      ipcRenderer.invoke('datasets:remove-file', datasetId, fileId),
+    fileUrl: (datasetId, fileId) =>
+      `voicelab-media://dataset-file/${encodeURIComponent(datasetId)}/${encodeURIComponent(fileId)}`,
   }),
 } satisfies VoiceLabApi);
 

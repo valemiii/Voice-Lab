@@ -16,6 +16,16 @@ preload expone exclusivamente:
   exponen la URL ni el token.
 - `jobs.list/get/cancel/startTest`. Los identificadores deben ser UUID y la
   duración del trabajo de prueba está limitada a 0-120 s.
+- `datasets.files/chooseAndImport/importDropped/removeFile/fileUrl`. El
+  renderer nunca envía rutas escritas a mano: `importDropped` recibe objetos
+  `File` del arrastre y el preload obtiene su ruta con `webUtils.getPathForFile`
+  (un `File` creado por la página no tiene ruta); `chooseAndImport` usa el
+  diálogo nativo del proceso principal. El proceso principal exige rutas
+  absolutas y comprueba la extensión; Python valida el contenido con ffprobe.
+- `voicelab-media://dataset-file/<datasetId>/<fileId>` reproduce la copia
+  interna: el proceso principal pide la ruta al servicio y solo la sirve si está
+  dentro de la carpeta de datos actual.
+- Soltar archivos fuera de una zona de importación no navega la ventana.
 - `settings.getStorage/chooseDataDir/resetDataDir/cleanupTemp`. La carpeta
   solo se elige con el diálogo nativo del proceso principal (el renderer no
   envía rutas); se rechaza si está dentro del programa o no admite escritura.

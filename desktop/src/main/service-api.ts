@@ -1,3 +1,4 @@
+import { posix, win32 } from 'node:path';
 import type { ApiFieldError, ApiResult, DatasetInput, ProjectInput } from '../shared/voice-lab-api';
 
 /** Datos de conexión con el servicio Python; solo existen en el proceso principal. */
@@ -23,6 +24,25 @@ export function requireSeconds(value: unknown): number {
     throw new InvalidIpcArgument('Duración inválida');
   }
   return value;
+}
+
+const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.flac', '.m4a'];
+const MAX_IMPORT_FILES = 500;
+
+/** Rutas absolutas sin duplicados. La extensión se comprueba al importar para informar del motivo. */
+export function toAbsolutePaths(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_IMPORT_FILES) {
+    throw new InvalidIpcArgument('Lista de archivos inválida');
+  }
+  const paths = value.filter(
+    (item): item is string =>
+      typeof item === 'string' && (win32.isAbsolute(item) || posix.isAbsolute(item)),
+  );
+  return [...new Set(paths)];
+}
+
+export function isAudioPath(path: string): boolean {
+  return AUDIO_EXTENSIONS.some((ext) => path.toLowerCase().endsWith(ext));
 }
 
 function optionalString(value: unknown, field: string): string | null | undefined {

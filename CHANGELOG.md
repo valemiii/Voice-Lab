@@ -5,6 +5,11 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 8: pantalla "Mis proyectos de voz" para crear proyectos y datasets, arrastrar o elegir grabaciones WAV/MP3/FLAC/M4A, escucharlas, quitarlas y ver el resumen (minutos, aceptados, con avisos, excluidos) con consejos de grabación.
+- `POST /v1/audio/analyze` y análisis con FFmpeg (`volumedetect` + `silencedetect`): avisos de saturación, volumen muy bajo o muy alto, silencio excesivo, sin sonido, frecuencia de muestreo baja y grabación muy corta.
+- `GET/POST /v1/datasets/{id}/files` y `DELETE /v1/datasets/{id}/files/{file_id}`: copia a `datasets/<id>/originals`, rechazo de duplicados por SHA-256 y de archivos inválidos sin copiarlos; quitar borra solo la copia interna.
+- Protocolo `voicelab-media://` para reproducir copias internas sin dar acceso a archivos al renderer.
+- `CLAUDE.md` y sección "LEER PRIMERO" en `HANDOFF.md` con la prueba pendiente de la usuaria y cómo guiarla.
 - Paso 7: `JobManager` (`ai-service/app/jobs/`) que ejecuta cada trabajo en un proceso aparte (spawn), guarda estado, progreso, etapa y mensaje en `jobs` y un log por trabajo en `logs/jobs/<id>.log`. Un solo trabajo pesado a la vez (`VOICELAB_MAX_HEAVY_JOBS`).
 - `GET /v1/jobs`, `GET /v1/jobs/{id}`, `POST /v1/jobs/{id}/cancel` y el trabajo de prueba `POST /v1/jobs/sleep` con progreso real.
 - Cada trabajo vive en un Job Object de Windows con "matar al cerrar": si el servicio muere, Windows termina el trabajo y todos sus subprocesos; cancelar termina el árbol completo si el trabajo no se detiene en 5 s.

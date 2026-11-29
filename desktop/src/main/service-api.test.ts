@@ -5,6 +5,8 @@ import {
   InvalidIpcArgument,
   requireId,
   requireSeconds,
+  toAbsolutePaths,
+  isAudioPath,
   toDatasetInput,
   toProjectInput,
 } from './service-api';
@@ -19,6 +21,15 @@ describe('validación de argumentos IPC', () => {
     expect(requireId(ID)).toBe(ID);
     expect(() => requireId('../../etc')).toThrow(InvalidIpcArgument);
     expect(() => requireId(42)).toThrow(InvalidIpcArgument);
+  });
+
+  it('acepta solo rutas absolutas y quita duplicados', () => {
+    expect(
+      toAbsolutePaths(['C:\\voz\\a.wav', 'C:\\voz\\a.wav', 'relativa.wav', 5, '/home/x.flac']),
+    ).toEqual(['C:\\voz\\a.wav', '/home/x.flac']);
+    expect(() => toAbsolutePaths('C:\\a.wav')).toThrow(InvalidIpcArgument);
+    expect(isAudioPath('C:\\voz\\A.WAV')).toBe(true);
+    expect(isAudioPath('C:\\voz\\video.mkv')).toBe(false);
   });
 
   it('limita la duración del trabajo de prueba', () => {

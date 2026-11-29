@@ -32,6 +32,27 @@ export interface DatasetInput {
   name: string;
 }
 
+export type FileValidationStatus = 'pending' | 'accepted' | 'warning' | 'excluded';
+
+export interface DatasetFile {
+  id: string;
+  dataset_id: string;
+  original_name: string;
+  format: string;
+  duration_seconds: number | null;
+  sample_rate: number | null;
+  channels: number | null;
+  validation_status: FileValidationStatus;
+  warnings: string[];
+  checksum: string;
+}
+
+/** Resultado de importar un archivo: el nombre visible y lo que respondió el servicio. */
+export interface ImportOutcome {
+  name: string;
+  result: ApiResult<DatasetFile>;
+}
+
 export interface ApiFieldError {
   field: string;
   message: string;
@@ -96,5 +117,13 @@ export interface VoiceLabApi {
     get: (id: string) => Promise<ApiResult<Dataset>>;
     create: (input: DatasetInput) => Promise<ApiResult<Dataset>>;
     remove: (id: string) => Promise<ApiResult<null>>;
+    files: (datasetId: string) => Promise<ApiResult<DatasetFile[]>>;
+    /** Abre el selector de audios; null si la usuaria cancela. */
+    chooseAndImport: (datasetId: string) => Promise<ImportOutcome[] | null>;
+    /** Importa archivos soltados en la ventana (objetos File reales del arrastre). */
+    importDropped: (datasetId: string, files: File[]) => Promise<ImportOutcome[]>;
+    removeFile: (datasetId: string, fileId: string) => Promise<ApiResult<null>>;
+    /** URL reproducible de la copia interna (protocolo voicelab-media). */
+    fileUrl: (datasetId: string, fileId: string) => string;
   };
 }

@@ -76,3 +76,38 @@ class JobRead(BaseModel):
 class SleepJobCreate(_Input):
     seconds: float = Field(ge=0.1, le=120)
     fail: bool = False
+
+
+class SourceFile(_Input):
+    """Ruta absoluta de un archivo de la usuaria. Solo la envía el proceso principal de Electron."""
+
+    path: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+
+
+class AudioAnalysisRead(BaseModel):
+    container: str
+    codec: str
+    duration_seconds: float | None
+    sample_rate: int | None
+    channels: int | None
+    size_bytes: int
+    mean_volume_db: float | None
+    max_volume_db: float | None
+    clipped_samples: int
+    silence_seconds: float
+    warnings: list[str]
+
+
+class DatasetFileRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    dataset_id: str
+    original_name: str
+    format: str
+    duration_seconds: float | None
+    sample_rate: int | None
+    channels: int | None
+    validation_status: str
+    warnings: list[str]
+    checksum: str

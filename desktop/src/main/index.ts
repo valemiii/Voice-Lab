@@ -1,12 +1,15 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import type {
   AiServiceStatus,
   ApiResult,
   Dataset,
+  DatasetFile,
+  ImportOutcome,
   Job,
   Project,
   StorageSettings,
@@ -15,12 +18,20 @@ import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-d
 import {
   callService,
   guardIpc,
+  isAudioPath,
   requireId,
   requireSeconds,
+  toAbsolutePaths,
   toDatasetInput,
   toProjectInput,
   type ServiceConnection,
 } from './service-api';
+
+const MEDIA_SCHEME = 'voicelab-media';
+// Debe registrarse antes de que la app esté lista. stream permite al <audio> pedir rangos.
+protocol.registerSchemesAsPrivileged([
+  { scheme: MEDIA_SCHEME, privileges: { standard: true, secure: true, stream: true } },
+]);
 
 const SERVICE_HOST = '127.0.0.1';
 const SERVICE_PORT = Number(process.env.VOICELAB_AI_PORT ?? 47831);
@@ -96,6 +107,51 @@ async function applyDataDir(dataDir: string | undefined): Promise<ApiResult<Stor
   writeDataDirConfig(app.getPath('userData'), dataDir === undefined ? {} : { dataDir });
   await restartAiService();
   return { ok: true, data: await storageSettings() };
+}
+
+async function importPaths(datasetId: string, paths: string[]): Promise<ImportOutcome[]> {
+  const outcomes: ImportOutcome[] = [];
+  // Uno por uno: el servicio analiza y copia cada archivo; así un fallo no detiene el resto.
+  for (const path of paths) {
+    const name = basename(path);
+    const result: ImportOutcome['result'] = isAudioPath(path)
+      ? await callService<DatasetFile>(
+          serviceConnection,
+          'POST',
+          `/v1/datasets/${datasetId}/files`,
+          { path },
+        )
+      : { ok: false, status: 415, message: 'Formato no admitido. Usa WAV, MP3, FLAC o M4A.' };
+    outcomes.push({ name, result });
+  }
+  return outcomes;
+}
+
+function isInsideDir(child: string, parent: string): boolean {
+  const rel = relative(resolve(parent), resolve(child));
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+}
+
+/** voicelab-media://dataset-file/<datasetId>/<fileId> -> copia interna del archivo. */
+async function serveMedia(request: Request): Promise<Response> {
+  try {
+    const url = new URL(request.url);
+    const [datasetId, fileId] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (url.hostname !== 'dataset-file') return new Response(null, { status: 404 });
+    const location = await callService<{ path: string }>(
+      serviceConnection,
+      'GET',
+      `/v1/datasets/${requireId(datasetId)}/files/${requireId(fileId)}/location`,
+    );
+    if (!location.ok) return new Response(null, { status: location.status });
+    // Defensa extra: solo se sirven archivos dentro de la carpeta de datos actual.
+    if (!isInsideDir(location.data.path, userDataDir())) return new Response(null, { status: 403 });
+    return net.fetch(pathToFileURL(location.data.path).toString(), {
+      headers: request.headers,
+    });
+  } catch {
+    return new Response(null, { status: 400 });
+  }
 }
 
 function wait(milliseconds: number): Promise<void> {
@@ -374,6 +430,41 @@ ipcMain.handle('datasets:create', (_event, input: unknown) =>
     callService<Dataset>(serviceConnection, 'POST', '/v1/datasets', toDatasetInput(input)),
   ),
 );
+ipcMain.handle('datasets:files', (_event, datasetId: unknown) =>
+  guardIpc(() =>
+    callService<DatasetFile[]>(
+      serviceConnection,
+      'GET',
+      `/v1/datasets/${requireId(datasetId)}/files`,
+    ),
+  ),
+);
+ipcMain.handle('datasets:choose-and-import', async (event, datasetId: unknown) => {
+  const id = requireId(datasetId);
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const options: Electron.OpenDialogOptions = {
+    title: 'Elegir grabaciones',
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'm4a'] }],
+  };
+  const choice = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  if (choice.canceled || choice.filePaths.length === 0) return null;
+  return importPaths(id, choice.filePaths);
+});
+ipcMain.handle('datasets:import-dropped', (_event, datasetId: unknown, paths: unknown) =>
+  importPaths(requireId(datasetId), toAbsolutePaths(paths)),
+);
+ipcMain.handle('datasets:remove-file', (_event, datasetId: unknown, fileId: unknown) =>
+  guardIpc(() =>
+    callService<null>(
+      serviceConnection,
+      'DELETE',
+      `/v1/datasets/${requireId(datasetId)}/files/${requireId(fileId)}`,
+    ),
+  ),
+);
 ipcMain.handle('datasets:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/datasets/${requireId(id)}`)),
 );
@@ -391,6 +482,7 @@ if (!hasSingleInstance) {
   });
 
   app.whenReady().then(() => {
+    protocol.handle(MEDIA_SCHEME, serveMedia);
     createWindow();
     void startAiService();
     app.on('activate', () => {

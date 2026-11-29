@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, Card, EmptyState, ErrorState } from './components';
+import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
 
 const sections = [
@@ -226,7 +227,7 @@ export default function App() {
               <p>{active.description}</p>
             </div>
             {activeSection === 'home' && (
-              <Button variant="primary" disabled>
+              <Button variant="primary" onClick={() => setActiveSection('projects')}>
                 <span aria-hidden="true">＋</span>
                 Crear proyecto
               </Button>
@@ -245,7 +246,7 @@ export default function App() {
                     Organiza tus grabaciones y prepara tu espacio de trabajo. Tus archivos se
                     quedarán en este dispositivo.
                   </p>
-                  <Button variant="secondary" disabled>
+                  <Button variant="secondary" onClick={() => setActiveSection('projects')}>
                     Explorar mis proyectos <span aria-hidden="true">→</span>
                   </Button>
                 </div>
@@ -280,7 +281,7 @@ export default function App() {
                   </div>
                   <h3>Proyectos de voz</h3>
                   <p>Un lugar para cada voz y sus grabaciones.</p>
-                  <span className="overview-link">Gestión local pendiente</span>
+                  <span className="overview-link">Importa y revisa tus grabaciones</span>
                 </Card>
                 <Card className="overview-card">
                   <div className="overview-card-top">
@@ -345,6 +346,8 @@ export default function App() {
                 </Card>
               </section>
             </>
+          ) : activeSection === 'projects' ? (
+            <ProjectsPanel />
           ) : activeSection === 'settings' ? (
             <>
               <SettingsPanel />
@@ -358,17 +361,7 @@ export default function App() {
                 </span>
                 <span className="section-empty-tag">MODULO EN PREPARACION</span>
               </div>
-              <EmptyState
-                title={emptyState.title}
-                description={emptyState.description}
-                action={
-                  activeSection === 'projects' ? (
-                    <Button variant="primary" disabled>
-                      Crear proyecto
-                    </Button>
-                  ) : undefined
-                }
-              />
+              <EmptyState title={emptyState.title} description={emptyState.description} />
             </Card>
           )}
 

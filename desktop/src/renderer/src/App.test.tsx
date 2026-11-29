@@ -27,6 +27,8 @@ describe('navegación de Voice Lab', () => {
           resetDataDir: vi.fn(),
           cleanupTemp: vi.fn(),
         },
+        projects: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+        datasets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         jobs: {
           list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
           get: vi.fn(),
