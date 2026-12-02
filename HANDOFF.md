@@ -1,32 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 15 (entrenamiento con Applio en CPU; falta la prueba de la usuaria) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 (ver git log)
+Ultimo bloque/paso implementado: Paso 15 (entrenamiento con Applio en CPU; prueba de la usuaria aprobada) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre
 Fecha: 2026-12-02
-
----
-
-## >>> LEER PRIMERO: prueba pendiente del Paso 15 [TU PRUEBA] <<<
-
-**Para quien continue:** el Paso 15 esta hecho y probado con Applio real, pero falta la prueba
-de la usuaria. Cuando diga "continuemos" o "sigue", guiala en espanol y con pasos cortos:
-
-1. Si la app esta abierta, cerrarla (Ctrl + C en la ventana de PowerShell donde corre).
-2. Abrirla: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`
-   (al arrancar aplica la migracion `0004`).
-3. Seccion "Entrenamiento": elegir su preparacion (79 segmentos), nombre, **prueba corta: 2 epocas**,
-   lote 4 (sugerido con 13,8 GB de RAM), guardar cada 1. "Revisar y entrenar" -> revisar el
-   resumen (CPU, espacio) -> "Confirmar y empezar".
-4. Mientras entrena: cambiar de seccion y volver (la app debe seguir respondiendo y el progreso
-   seguir: "Epoca N de 2", lote n/total, tiempo restante tras la primera epoca).
-5. Debe terminar con "Ultimo entrenamiento terminado: 2 epocas". Si falla, pedir el mensaje y
-   revisar `C:\Users\Lenovo\Documents\prueba\logs\jobs\<id>.log`.
-6. Despues, el entrenamiento real (la usuaria decidio entrenar con sus ~3 min): p. ej. 100-200
-   epocas, guardado cada 10. Con la velocidad medida en la prueba corta, calcular cuanto tardara
-   antes de lanzarlo. Probar tambien Cancelar y "Continuar desde la epoca X guardada".
-
-Al confirmarla: anotarla en "Que funciona", quitar esta seccion, commit y seguir con el Paso 16
-(exportar el modelo y "Mis modelos").
 
 ---
 
@@ -73,6 +49,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - [TU PRUEBA] Paso 14 (2026-12-02): la usuaria reinicio la app y extrajo caracteristicas (RMVPE) de su preparacion: trabajo "Completado"; el log muestra 79/79 segmentos (extraccion en ~70 s en CPU) y se genero `filelist.txt`.
 
 - Paso 15 (2026-12-02): pytest con Applio simulado (resumen previo, entrenamiento completo con pesos e indice movidos a `trainings/<run>/`, progreso por epoca leido del log, cancelar y continuar desde el checkpoint sin `--cleanup`, 422/409 de validacion, 409 con otro entrenamiento en marcha, fallo de Applio) y **con Applio real** (`test_train_with_real_applio`: 2 epocas, batch 2, 40 kHz, CPU, ~3 min; G_ 437,8 MB + D_ 857,1 MB, pesos 55,2 MB por guardado, indice creado). Vitest de la pantalla Entrenamiento (resumen y confirmacion, motivo si falta extraccion, continuar, resultado) y de la validacion IPC.
+- [TU PRUEBA] Paso 15 (2026-12-02): la usuaria entreno su preparacion (79 segmentos) en la app con lote 4: ~4,5 min por epoca en CPU (22 lotes). La app se cerro en la epoca 2 y, al reabrir, el trabajo aparecio como interrumpido; tambien cancelo un entrenamiento de 20 epocas y continuo desde la epoca 1 guardada hasta terminar 2 epocas: `model_2e_44s.pth` (55,2 MB) e indice (28,4 MB) en `trainings/<run>/`.
 
 ## Que esta simulado o pendiente
 
@@ -144,7 +121,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. [TU PRUEBA] Paso 15: entrenamiento corto (2 epocas) y luego uno real (ver "LEER PRIMERO").
+1. Entrenamiento real de la usuaria (~4,5 min por epoca con lote 4: 100 epocas ~7,5 h, 200 ~15 h); dejar el portatil enchufado.
 2. Paso 16: exportar el modelo (`trainings/<run>/model_<e>e_<s>s.pth` + indice) a `models/<id>/` con `model.json` (metadatos reales via `core.py model-information`, SHA-256) y pantalla "Mis modelos".
 3. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
 4. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.
