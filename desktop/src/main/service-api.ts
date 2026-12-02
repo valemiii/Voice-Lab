@@ -1,5 +1,11 @@
 import { posix, win32 } from 'node:path';
-import type { ApiFieldError, ApiResult, DatasetInput, ProjectInput } from '../shared/voice-lab-api';
+import type {
+  ApiFieldError,
+  ApiResult,
+  DatasetInput,
+  PrepareInput,
+  ProjectInput,
+} from '../shared/voice-lab-api';
 
 /** Datos de conexión con el servicio Python; solo existen en el proceso principal. */
 export interface ServiceConnection {
@@ -72,6 +78,24 @@ export function toDatasetInput(value: unknown): DatasetInput {
   return {
     project_id: requireId(input.project_id),
     name: optionalString(input.name, 'name') ?? '',
+  };
+}
+
+const PREPARE_SAMPLE_RATES = [32000, 40000, 48000] as const;
+
+export function toPrepareInput(value: unknown): PrepareInput {
+  const input = requireObject(value);
+  const rate = input.sample_rate;
+  if (!PREPARE_SAMPLE_RATES.includes(rate as PrepareInput['sample_rate'])) {
+    throw new InvalidIpcArgument('Frecuencia de muestreo inválida');
+  }
+  const excluded = input.excluded_file_ids;
+  if (!Array.isArray(excluded) || excluded.length > MAX_IMPORT_FILES) {
+    throw new InvalidIpcArgument('Lista de exclusiones inválida');
+  }
+  return {
+    sample_rate: rate as PrepareInput['sample_rate'],
+    excluded_file_ids: excluded.map(requireId),
   };
 }
 

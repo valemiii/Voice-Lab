@@ -45,6 +45,8 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
       ipcRenderer.invoke('datasets:remove-file', datasetId, fileId),
     fileUrl: (datasetId, fileId) =>
       `voicelab-media://dataset-file/${encodeURIComponent(datasetId)}/${encodeURIComponent(fileId)}`,
+    prepare: (datasetId, input) => ipcRenderer.invoke('datasets:prepare', datasetId, input),
+    experiments: (datasetId) => ipcRenderer.invoke('datasets:experiments', datasetId),
   }),
 } satisfies VoiceLabApi);
 

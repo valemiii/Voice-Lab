@@ -8,6 +8,7 @@ import {
   toAbsolutePaths,
   isAudioPath,
   toDatasetInput,
+  toPrepareInput,
   toProjectInput,
 } from './service-api';
 
@@ -17,6 +18,20 @@ const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validación de argumentos IPC', () => {
+  it('valida la preparación para entrenar', () => {
+    expect(toPrepareInput({ sample_rate: 40000, excluded_file_ids: [ID], extra: 1 })).toEqual({
+      sample_rate: 40000,
+      excluded_file_ids: [ID],
+    });
+    expect(() => toPrepareInput({ sample_rate: 44100, excluded_file_ids: [] })).toThrow(
+      InvalidIpcArgument,
+    );
+    expect(() => toPrepareInput({ sample_rate: 40000, excluded_file_ids: ['../x'] })).toThrow(
+      InvalidIpcArgument,
+    );
+    expect(() => toPrepareInput({ sample_rate: 40000 })).toThrow(InvalidIpcArgument);
+  });
+
   it('acepta solo UUID como identificador', () => {
     expect(requireId(ID)).toBe(ID);
     expect(() => requireId('../../etc')).toThrow(InvalidIpcArgument);

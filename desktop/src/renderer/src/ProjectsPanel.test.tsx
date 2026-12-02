@@ -59,6 +59,8 @@ beforeEach(() => {
       importDropped: vi.fn(),
       removeFile: vi.fn(),
       fileUrl: vi.fn((d: string, f: string) => `voicelab-media://dataset-file/${d}/${f}`),
+      prepare: vi.fn(),
+      experiments: vi.fn().mockResolvedValue({ ok: true, data: [] }),
     },
   };
   Object.defineProperty(window, 'voiceLab', { configurable: true, value: api });
@@ -146,7 +148,7 @@ describe('Mis proyectos de voz', () => {
       api.datasets.files.mockResolvedValue({ ok: true, data: [good, noisy] });
       await user.click(choose);
 
-      expect(await screen.findByText('uno.wav')).toBeTruthy();
+      expect(await screen.findByRole('cell', { name: 'uno.wav' })).toBeTruthy();
       expect(screen.getByText(/Posible saturación/)).toBeTruthy();
       expect(screen.getByText('MP3 · 44.1 kHz · mono')).toBeTruthy();
       const summary = screen.getByRole('region', { name: 'Resumen del dataset' });

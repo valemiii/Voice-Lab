@@ -21,3 +21,12 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - Se fija Applio v3.7.2 (commit `445b0f6`), Python 3.12 en venv propio.
 - Se instala solo `requirements-engine.txt` (sin Gradio) y sin paquetes NVIDIA; `onnxruntime` CPU en lugar de `onnxruntime-gpu`; PyTorch CPU. La aceleracion AMD queda para el Paso 12.
 - Detalles en `docs/ENGINE_DECISION.md`.
+
+## 2026-12-01 - Preparación del dataset (Paso 13)
+
+- Nueva tabla `experiments` (migración `0002`): cada preparación vive en `experiments/<id>/` y su detalle en `manifest.json`. El estado sale del trabajo; el proceso hijo no escribe en la base.
+- Applio escribe en `experiments/<id>/applio` mediante su variable `APPLIO_LOGS_DIR`; el nombre de modelo interno es siempre `model`.
+- Las grabaciones se convierten a WAV float antes de Applio porque su preprocesado no lee M4A.
+- Trazabilidad: Applio nombra los segmentos `<sid>_<idx0>_<idx1>.wav`, con `idx0` = orden de `os.walk` sobre `input/`; Voice Lab calcula ese mismo orden y lo guarda en el manifiesto.
+- Applio puede salir con código 0 aunque falle: se considera fallo si no hay segmentos.
+- Se usa la mitad de los núcleos de CPU para que el equipo siga respondiendo.

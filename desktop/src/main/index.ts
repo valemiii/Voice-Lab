@@ -9,6 +9,7 @@ import type {
   ApiResult,
   Dataset,
   DatasetFile,
+  Experiment,
   ImportOutcome,
   Job,
   Project,
@@ -23,6 +24,7 @@ import {
   requireSeconds,
   toAbsolutePaths,
   toDatasetInput,
+  toPrepareInput,
   toProjectInput,
   type ServiceConnection,
 } from './service-api';
@@ -462,6 +464,25 @@ ipcMain.handle('datasets:remove-file', (_event, datasetId: unknown, fileId: unkn
       serviceConnection,
       'DELETE',
       `/v1/datasets/${requireId(datasetId)}/files/${requireId(fileId)}`,
+    ),
+  ),
+);
+ipcMain.handle('datasets:prepare', (_event, datasetId: unknown, input: unknown) =>
+  guardIpc(() =>
+    callService<Experiment>(
+      serviceConnection,
+      'POST',
+      `/v1/datasets/${requireId(datasetId)}/experiments`,
+      toPrepareInput(input),
+    ),
+  ),
+);
+ipcMain.handle('datasets:experiments', (_event, datasetId: unknown) =>
+  guardIpc(() =>
+    callService<Experiment[]>(
+      serviceConnection,
+      'GET',
+      `/v1/datasets/${requireId(datasetId)}/experiments`,
     ),
   ),
 );

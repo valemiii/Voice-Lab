@@ -79,6 +79,40 @@ export interface Job {
   finished_at: string | null;
 }
 
+export type PrepareSampleRate = 32000 | 40000 | 48000;
+
+export interface PrepareInput {
+  sample_rate: PrepareSampleRate;
+  excluded_file_ids: string[];
+}
+
+export interface ExperimentFileSummary {
+  file_id: string;
+  original_name: string;
+  segments: number;
+  segment_seconds: number;
+}
+
+/** Preparación de un dataset para entrenar (Applio preprocess sobre copias). */
+export interface Experiment {
+  id: string;
+  dataset_id: string;
+  engine: string;
+  engine_version: string;
+  sample_rate: number;
+  excluded_file_ids: string[];
+  created_at: string;
+  job: Job;
+  /** Solo cuando la preparación terminó y existe el manifiesto. */
+  totals: {
+    included_files: number;
+    excluded_files: number;
+    segments: number;
+    segment_seconds: number;
+  } | null;
+  files: ExperimentFileSummary[] | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -125,5 +159,8 @@ export interface VoiceLabApi {
     removeFile: (datasetId: string, fileId: string) => Promise<ApiResult<null>>;
     /** URL reproducible de la copia interna (protocolo voicelab-media). */
     fileUrl: (datasetId: string, fileId: string) => string;
+    /** Lanza la preparación para entrenar (trabajo de la cola). */
+    prepare: (datasetId: string, input: PrepareInput) => Promise<ApiResult<Experiment>>;
+    experiments: (datasetId: string) => Promise<ApiResult<Experiment[]>>;
   };
 }

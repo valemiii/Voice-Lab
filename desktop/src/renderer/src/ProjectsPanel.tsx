@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type DragEvent, type FormEvent } from 'react';
 import type { Dataset, DatasetFile, ImportOutcome, Project } from '../../shared/voice-lab-api';
 import { Button, Card, DataTable, EmptyState, ErrorState, type DataColumn } from './components';
+import { PreparePanel } from './PreparePanel';
 
 interface ExcludedFile {
   id: string;
@@ -274,6 +275,8 @@ function DatasetWorkspace({ dataset, onChanged }: { dataset: Dataset; onChanged:
         emptyTitle="Este dataset aún no tiene grabaciones"
         emptyDescription="Arrastra tus archivos o pulsa «Elegir archivos…» para empezar."
       />
+
+      <PreparePanel datasetId={dataset.id} files={files} />
 
       {excluded.length > 0 && (
         <Card className="excluded-card">

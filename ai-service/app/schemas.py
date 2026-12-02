@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -111,3 +111,31 @@ class DatasetFileRead(BaseModel):
     validation_status: str
     warnings: list[str]
     checksum: str
+
+
+class ExperimentCreate(_Input):
+    """Preparar un dataset para entrenar. Las frecuencias son las que acepta `core.py preprocess`."""
+
+    sample_rate: Literal[32000, 40000, 48000] = 40000
+    excluded_file_ids: list[UUID] = Field(default_factory=list, max_length=500)
+
+
+class ExperimentFileSummary(BaseModel):
+    file_id: str
+    original_name: str
+    segments: int
+    segment_seconds: float
+
+
+class ExperimentRead(BaseModel):
+    id: str
+    dataset_id: str
+    engine: str
+    engine_version: str
+    sample_rate: int
+    excluded_file_ids: list[str]
+    created_at: datetime
+    job: JobRead
+    # Solo cuando el manifiesto existe (preparación terminada).
+    totals: dict[str, Any] | None = None
+    files: list[ExperimentFileSummary] | None = None

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -14,13 +16,17 @@ from app.config import STORAGE_SUBDIRS
 from app.db import get_session
 from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
-from app.models import Dataset, DatasetFile, FileValidationStatus, Job, Project
+from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
+from app.models import Dataset, DatasetFile, Experiment, FileValidationStatus, Job, Project, new_id
 from app.schemas import (
     AudioAnalysisRead,
     CleanupResult,
     DatasetCreate,
     DatasetFileRead,
     DatasetRead,
+    ExperimentCreate,
+    ExperimentFileSummary,
+    ExperimentRead,
     JobRead,
     ProjectCreate,
     ProjectRead,
@@ -28,7 +34,7 @@ from app.schemas import (
     SourceFile,
     StorageInfo,
 )
-from app.storage import AudioValidationError, cleanup_temp, from_relative, store_copy, temp_size_bytes
+from app.storage import AudioValidationError, cleanup_temp, from_relative, safe_path, store_copy, temp_size_bytes
 
 router = APIRouter(prefix="/v1")
 DbSession = Annotated[Session, Depends(get_session)]
@@ -104,6 +110,11 @@ def delete_dataset(dataset_id: UUID, session: DbSession) -> Response:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="El dataset tiene grabaciones. Quítalas antes de borrar el dataset.",
+        )
+    if session.scalar(select(exists().where(Experiment.dataset_id == dataset.id))):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El dataset tiene preparaciones para entrenar. No se puede borrar.",
         )
     session.delete(dataset)
     session.commit()
@@ -276,3 +287,110 @@ def dataset_file_location(dataset_id: UUID, file_id: UUID, request: Request, ses
     if record.dataset_id != str(dataset_id):
         raise HTTPException(status_code=404, detail="Archivo no encontrado")
     return {"path": str(from_relative(request.app.state.settings, record.stored_path))}
+
+
+# --- preparación para entrenar (Paso 13) -------------------------------------
+
+
+def _experiment_read(request: Request, session: Session, experiment: Experiment) -> ExperimentRead:
+    job = _get_or_404(session, Job, UUID(experiment.job_id), "Trabajo")
+    result = ExperimentRead(
+        id=experiment.id,
+        dataset_id=experiment.dataset_id,
+        engine=experiment.engine,
+        engine_version=experiment.engine_version,
+        sample_rate=experiment.sample_rate,
+        excluded_file_ids=experiment.excluded_file_ids,
+        created_at=experiment.created_at,
+        job=JobRead.model_validate(job),
+    )
+    manifest_path = safe_path(request.app.state.settings.data_dir, "experiments", experiment.id, "manifest.json")
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        result.totals = manifest["totals"]
+        result.files = [
+            ExperimentFileSummary(
+                file_id=entry["file_id"],
+                original_name=entry["original_name"],
+                segments=entry["segments"],
+                segment_seconds=entry["segment_seconds"],
+            )
+            for entry in manifest["included"]
+        ]
+    return result
+
+
+@router.post(
+    "/datasets/{dataset_id}/experiments", response_model=ExperimentRead, status_code=status.HTTP_202_ACCEPTED
+)
+def prepare_dataset(dataset_id: UUID, payload: ExperimentCreate, request: Request, session: DbSession) -> ExperimentRead:
+    """Lanza el trabajo que copia, convierte y corta las grabaciones incluidas con Applio."""
+    dataset = _get_or_404(session, Dataset, dataset_id, "Dataset")
+    files = list(
+        session.scalars(
+            select(DatasetFile)
+            .where(DatasetFile.dataset_id == dataset.id)
+            .order_by(literal_column("dataset_files.rowid"))
+        )
+    )
+    known = {record.id for record in files}
+    excluded = {str(file_id) for file_id in payload.excluded_file_ids}
+    if not excluded <= known:
+        raise HTTPException(status_code=422, detail="Alguna grabación excluida no pertenece a este dataset")
+    included = [record for record in files if record.id not in excluded]
+    if not included:
+        raise HTTPException(status_code=422, detail="Incluye al menos una grabación para preparar el entrenamiento")
+    try:
+        locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+    experiment_id = new_id()
+    params = {
+        "data_dir": str(request.app.state.settings.data_dir),
+        "experiment_id": experiment_id,
+        "dataset_id": dataset.id,
+        "sample_rate": payload.sample_rate,
+        # La mitad de los núcleos: el equipo sigue respondiendo mientras se prepara.
+        "cpu_cores": max(1, (os.cpu_count() or 2) // 2),
+        "files": [
+            {
+                "id": record.id,
+                "original_name": record.original_name,
+                "stored_path": record.stored_path,
+                "checksum": record.checksum,
+            }
+            for record in included
+        ],
+        "excluded": [
+            {"file_id": record.id, "original_name": record.original_name, "reason": "Excluida por la usuaria"}
+            for record in files
+            if record.id in excluded
+        ],
+    }
+    job_id = _jobs(request).submit("prepare_dataset", params)
+    experiment = Experiment(
+        id=experiment_id,
+        dataset_id=dataset.id,
+        engine="applio",
+        engine_version=APPLIO_VERSION,
+        sample_rate=payload.sample_rate,
+        excluded_file_ids=sorted(excluded),
+        job_id=job_id,
+    )
+    session.add(experiment)
+    session.commit()
+    session.refresh(experiment)
+    return _experiment_read(request, session, experiment)
+
+
+@router.get("/datasets/{dataset_id}/experiments", response_model=list[ExperimentRead])
+def list_experiments(dataset_id: UUID, request: Request, session: DbSession) -> list[ExperimentRead]:
+    _get_or_404(session, Dataset, dataset_id, "Dataset")
+    query = select(Experiment).where(Experiment.dataset_id == str(dataset_id)).order_by(Experiment.created_at.desc())
+    return [_experiment_read(request, session, experiment) for experiment in session.scalars(query)]
+
+
+@router.get("/experiments/{experiment_id}", response_model=ExperimentRead)
+def get_experiment(experiment_id: UUID, request: Request, session: DbSession) -> ExperimentRead:
+    return _experiment_read(request, session, _get_or_404(session, Experiment, experiment_id, "Experimento"))

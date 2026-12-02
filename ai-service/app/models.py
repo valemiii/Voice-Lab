@@ -102,6 +102,24 @@ class DatasetFile(Base):
     dataset: Mapped[Dataset] = relationship(back_populates="files")
 
 
+class Experiment(Base):
+    """Preparación de un dataset para entrenar (Paso 13). Vive en experiments/<id>/.
+
+    El estado sale del trabajo (`job_id`); el detalle (segmentos, hashes) está en manifest.json.
+    """
+
+    __tablename__ = "experiments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    dataset_id: Mapped[str] = mapped_column(ForeignKey("datasets.id", ondelete="RESTRICT"), index=True)
+    engine: Mapped[str] = mapped_column(String(40))
+    engine_version: Mapped[str] = mapped_column(String(80))
+    sample_rate: Mapped[int] = mapped_column(Integer)
+    excluded_file_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class TrainingRun(Base):
     __tablename__ = "training_runs"
 

@@ -1,6 +1,6 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Bloque C / Paso 9 (Applio instalado aislado, modo CPU). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 13 (preparar dataset con Applio) - adelantado del Bloque D a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre
 Fecha: 2026-12-01
 
@@ -41,6 +41,9 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 9 (2026-12-01, ejecutado por Claude en el equipo de la usuaria): `scripts/setup_applio.ps1` clono Applio v3.7.2 (commit `445b0f6`) en `engines/applio/runtime`, instalo Python 3.12 y creo `engines/applio/.venv` con PyTorch 2.11.0+cpu (sin paquetes NVIDIA). `core.py --version` = `Applio v3.7.2`; `core.py --help` y el `--help` de preprocess, extract, train, index, infer y model-information estan copiados literalmente en `docs/ENGINE_DECISION.md`. Importan torch, torchaudio, faiss, librosa, onnxruntime y transformers (torch sin CUDA, 6 hilos; onnxruntime con CPUExecutionProvider).
 - Modelos auxiliares (HiFi-GAN 32k/40k/48k, RMVPE, FCPE, Swift, ContentVec; 1,91 GB) descargados con `core.py prerequisites`; los 11 SHA-256 coinciden con los publicados por Hugging Face (`THIRD_PARTY_NOTICES.md`).
 
+- Paso 13 (2026-12-01): preparar dataset. Pytest con Applio simulado (trazabilidad de cada segmento, exclusiones, M4A convertida, originales intactos, fallo si Applio no genera nada, cancelacion, validaciones, 503 sin Applio, no borrar dataset con preparaciones) y **con Applio real** (`test_prepare_with_real_applio`: segmentos <= 3,5 s rastreados a su original). Vitest del panel (exclusiones, frecuencia, resultado, errores) y de la validacion IPC.
+- Prueba manual de Claude con Applio real en carpeta temporal (2026-12-01): `preprocess` (13 s de audio, 24 s), `extract` rmvpe + contentvec en CPU (5 segmentos, 73 s) y `train` 2 epocas batch 2 a 40 kHz en CPU (2 min, ~6-9 s por paso; genero `model_2e_8s.pth` y `model.index`). Entrenar en CPU es posible pero lento.
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -51,7 +54,9 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio instalado pero aun sin adaptador ni ejecucion real de preprocess/extract/train/infer. Piper pendiente.
+- Applio: preprocess integrado (Paso 13). Extract, train, index e infer aun sin integrar en la app. Piper pendiente.
+- [TU PRUEBA] Paso 13 en la app con las grabaciones de la usuaria: pendiente.
+- La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
 - Motores de voz pendientes (adaptadores). Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
 
 ## Como instalar y ejecutar (comandos exactos)
@@ -83,11 +88,11 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-11-28) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 59 pruebas (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
+| Pruebas API (2026-12-01) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 67 pruebas (incluye Paso 13 con Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 33 pruebas (interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 39 pruebas (2026-12-01; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos) |
 | Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35 s (Paso 8) | Servicio arrancado con la carpeta de la usuaria; sin errores; sin procesos residuales |
@@ -108,5 +113,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. Bloque C, PASO 10: adaptador `ai-service/app/engines/conversion/applio_adapter.py` (VoiceConversionEngine) que llama a `core.py infer` como subproceso con los argumentos de `docs/ENGINE_DECISION.md`. Necesita un modelo de prueba: la guia recomienda esperar al Bloque D y usar uno entrenado con la voz de la usuaria. La usuaria pidio priorizar el entrenamiento.
-2. Arreglar la busqueda en la barra de Escuchar (ver pendientes).
+1. [TU PRUEBA] Paso 13: en "Mis proyectos de voz", seccion "Preparar para entrenar", pulsar "Preparar grabaciones" y ver el numero de segmentos. La usuaria necesita grabar mas voz (objetivo: 10 minutos o mas).
+2. Paso 14: extraccion de caracteristicas (`core.py extract`, rmvpe + contentvec) como trabajo, sin repetirla si no cambian archivos ni parametros.
+3. Paso 15: entrenamiento (`core.py train`) con progreso leido del log (epoch/total). En CPU: estimar duracion y avisar.
+4. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.

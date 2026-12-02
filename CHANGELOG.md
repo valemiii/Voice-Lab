@@ -5,6 +5,7 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 13: preparar un dataset para entrenar. `POST/GET /v1/datasets/{id}/experiments` y `GET /v1/experiments/{id}`; trabajo `prepare_dataset` que copia las grabaciones incluidas a `experiments/<id>/input` (WAV con FFmpeg, comprobando el SHA-256 de cada copia), ejecuta `core.py preprocess` de Applio con `APPLIO_LOGS_DIR` dentro de la carpeta de datos y escribe `manifest.json` (incluidos, excluidos, configuración, hashes y origen de cada segmento). Tabla `experiments` (migración `0002`). Sección "Preparar para entrenar" en "Mis proyectos de voz": elegir grabaciones, calidad (32/40/48 kHz), progreso y resultado por archivo.
 - Paso 9: `scripts/setup_applio.ps1` instala Applio v3.7.2 (commit fijado) en `engines/applio/runtime` con su propio venv Python 3.12 en modo CPU y, con `-Prerequisites`, descarga sus modelos auxiliares. `docs/ENGINE_DECISION.md` con la ayuda real de `core.py`.
 - Paso 8: pantalla "Mis proyectos de voz" para crear proyectos y datasets, arrastrar o elegir grabaciones WAV/MP3/FLAC/M4A, escucharlas, quitarlas y ver el resumen (minutos, aceptados, con avisos, excluidos) con consejos de grabación.
 - `POST /v1/audio/analyze` y análisis con FFmpeg (`volumedetect` + `silencedetect`): avisos de saturación, volumen muy bajo o muy alto, silencio excesivo, sin sonido, frecuencia de muestreo baja y grabación muy corta.
