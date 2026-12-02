@@ -1,65 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Bloque B / Paso 8 (subir y revisar grabaciones) - codigo listo, falta la prueba de la usuaria
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 en el commit siguiente
-Fecha: 2026-11-28
-
----
-
-## >>> LEER PRIMERO: PENDIENTE DE LA USUARIA (prueba del Paso 8 con sus grabaciones) <<<
-
-**Para quien continue (Claude Code, Copilot u otra persona):** cuando la usuaria diga
-"continuemos", "sigue" o similar, NO empieces el Paso 9. Primero dile que falta la prueba
-del Paso 8 con sus propias grabaciones y guiala paso a paso con las instrucciones de abajo.
-Hablale en espanol, con pasos cortos y concretos. Espera a que te cuente el resultado.
-Solo cuando confirme que funciona: anota el resultado en este archivo, haz commit, crea la
-etiqueta `bloque-B` y pasa al Bloque C (Paso 9, Applio).
-
-### Que necesita la usuaria
-
-- Al menos **3 grabaciones de su propia voz**, idealmente en **formatos distintos**
-  (por ejemplo una WAV, una MP3 y una M4A o FLAC). Sirven las del celular (las notas de voz
-  de iPhone son M4A; muchas apps Android graban M4A o MP3).
-- Para probar los avisos es util, si quiere, una grabacion **con problemas**: muy baja de
-  volumen, con mucho silencio, o gritando muy cerca del microfono (saturacion).
-- Opcional: un archivo que NO sea audio renombrado a `.wav` (por ejemplo un `.txt`
-  renombrado) para ver que se rechaza.
-- Sus originales no se modifican: Voice Lab copia cada archivo a la carpeta de datos.
-
-### Instrucciones para darle (paso a paso)
-
-1. Copiar sus grabaciones a una carpeta facil de encontrar, por ejemplo `Documentos\Muestras voz`.
-2. Abrir la app: en PowerShell, `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y
-   luego `npm run dev`. Esperar a que Inicio muestre "Servicio de IA: Disponible".
-3. Ir a **Mis proyectos de voz** (menu de la izquierda, o boton "Crear proyecto" en Inicio).
-4. Escribir un nombre (por ejemplo "Mi voz") y pulsar **Crear proyecto**.
-5. Escribir un nombre de dataset (por ejemplo "Sesion 1") y pulsar **Crear dataset**.
-6. Importar las grabaciones de una de dos formas:
-   - **Arrastrarlas** desde el Explorador de archivos a la zona punteada
-     "Arrastra aqui tus grabaciones", o
-   - pulsar **Elegir archivos...** y seleccionarlas (Ctrl+clic para varias).
-7. Revisar que:
-   - cada archivo aparece en la tabla con duracion, formato, kHz y mono/estereo correctos;
-   - los avisos tienen sentido (por ejemplo, la grabacion baja dice "Volumen muy bajo");
-   - el resumen de arriba muestra minutos totales, aceptados, con avisos y excluidos;
-   - un archivo que no es audio aparece en "Excluidos en esta sesion" con el motivo;
-   - **Escuchar** reproduce la grabacion;
-   - **Quitar** la elimina de la tabla (su archivo original sigue en su carpeta).
-8. Contarte que paso: que archivos uso, que avisos salieron, si algo no le parecio correcto.
-   Si algo falla, pedirle el texto de la terminal donde corre `npm run dev`.
-
-### Que revisar si algo falla
-
-- "Servicio no disponible": ver la salida de `npm run dev`; el venv debe existir en
-  `ai-service/.venv` (ver "Como instalar y ejecutar").
-- "No se encontro ffprobe/ffmpeg": FFmpeg debe estar en el PATH (`ffmpeg -version`).
-- Escuchar no suena: el audio se sirve por el protocolo `voicelab-media://` desde
-  `desktop/src/main/index.ts` (`serveMedia`); esa ruta NO tiene prueba automatica.
-- Arrastrar no importa: el preload obtiene la ruta con `webUtils.getPathForFile`; tampoco
-  hay prueba automatica con un arrastre real (solo con datos simulados).
-- La carpeta de datos actual de la usuaria es la que eligio en Configuracion
-  (el 2026-11-28 era `C:\Users\Lenovo\Documents\prueba`); ahi quedan las copias, en
-  `datasets/<id>/originals/`.
+Ultimo bloque/paso implementado: Bloque B / Paso 8 (subir y revisar grabaciones) - probado por la usuaria; Bloque B cerrado (etiqueta `bloque-B`)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre
+Fecha: 2026-12-01
 
 ---
 
@@ -91,11 +34,13 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 8 (pruebas automaticas con audio real generado por FFmpeg): `POST /v1/audio/analyze` y analisis con `volumedetect` + `silencedetect`. Avisos probados: saturacion (clipping), volumen muy bajo, silencio excesivo, sin sonido, frecuencia de muestreo baja y grabacion muy corta; una grabacion limpia no tiene avisos. El analisis no modifica el archivo.
 - Importacion `POST /v1/datasets/{id}/files`: analiza, copia a `datasets/<id>/originals` y registra; WAV + MP3 + FLAC importados con duracion total correcta; mismo nombre convive; audio identico (mismo SHA-256) se rechaza con 409; un archivo invalido se rechaza con 422 sin copiar nada; quitar borra solo la copia interna y actualiza la duracion total.
 - Pantalla "Mis proyectos de voz": crear/borrar proyecto y dataset, zona para arrastrar, "Elegir archivos...", tabla con avisos, escuchar, quitar, resumen (minutos, aceptados, con avisos, excluidos), lista de excluidos con motivo y consejos de grabacion. Probada con datos simulados en Vitest.
+- [TU PRUEBA] 2026-12-01: la usuaria abrio la app, creo proyecto y dataset e importo su WAV. Primero salio el aviso de saturacion (1378 muestras al maximo); lo reparo en Audacity (Reparar recorte + Normalizar) y el WAV reparado se importo "Sin avisos". Escuchar reproduce el audio.
+- 2026-12-01 (Claude, servicio real en carpeta temporal): MP3 y WAV reales importados con duracion correcta y avisos de saturacion/volumen alto coherentes; OGG rechazado como formato no admitido; texto renombrado a .wav rechazado; duplicado rechazado con 409.
 - El preload solo envia rutas de archivos realmente arrastrados (`webUtils.getPathForFile`) o elegidos en el dialogo nativo; el proceso principal exige rutas absolutas. Soltar un archivo fuera de la zona no navega la ventana.
 
 ## Que esta simulado o pendiente
 
-- **[TU PRUEBA] Paso 8 con las grabaciones de la usuaria: ver la seccion "LEER PRIMERO" arriba.**
+- **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
 - Sin prueba automatica: reproduccion por `voicelab-media://`, arrastre real de archivos y dialogo nativo de seleccion.
 - Los archivos excluidos solo se listan durante la sesion (no se guardan en la base).
 - La importacion es secuencial y sincrona por archivo: muchos archivos largos tardan sin progreso por archivo (solo "Analizando e importando...").
@@ -149,6 +94,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 - ESLint analiza configuraciones JavaScript; TypeScript 7 se valida con `tsc` porque typescript-eslint 8.74.0 aun no declara soporte de TypeScript 7.
 - Las validaciones de escritorio se ejecutaron con Node 26.3.0, no con el Node 22.23.5 fijado.
 - Pytest muestra un aviso de Starlette sobre `httpx` en `TestClient`; no afecta al resultado.
+- Barra de reproduccion sin busqueda (ver "Que esta simulado o pendiente").
 - Corregidos en esta rama: deteccion del servicio por PID en Windows (el venv usa un lanzador), trabajos huerfanos al matar el servicio, y rutas `C:\...` rechazadas al importar (lo detecto una prueba antes de llegar a la usuaria).
 
 ## Motores y pesos externos (version, URL, licencia)
@@ -157,5 +103,4 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. [TU PRUEBA] del Paso 8 (seccion "LEER PRIMERO"). Al confirmarla: anotarla aqui, commit y etiqueta `git tag bloque-B`.
-2. Bloque C, PASO 9: instalar Applio aislado en `engines/applio/` con su propio venv, commit fijado en `docs/VERSIONS.md`, licencia y SHA-256 de pesos en `THIRD_PARTY_NOTICES.md` [TU PRUEBA].
+1. Bloque C, PASO 9: instalar Applio aislado en `engines/applio/` con su propio venv, commit fijado en `docs/VERSIONS.md`, licencia y SHA-256 de pesos en `THIRD_PARTY_NOTICES.md` [TU PRUEBA].
