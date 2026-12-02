@@ -17,6 +17,7 @@ from app.db import get_session
 from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
+from app.jobs.extract import extraction_is_current, extraction_params, read_json
 from app.models import Dataset, DatasetFile, Experiment, FileValidationStatus, Job, Project, new_id
 from app.schemas import (
     AudioAnalysisRead,
@@ -27,6 +28,8 @@ from app.schemas import (
     ExperimentCreate,
     ExperimentFileSummary,
     ExperimentRead,
+    ExtractCreate,
+    ExtractionRead,
     JobRead,
     ProjectCreate,
     ProjectRead,
@@ -292,6 +295,11 @@ def dataset_file_location(dataset_id: UUID, file_id: UUID, request: Request, ses
 # --- preparación para entrenar (Paso 13) -------------------------------------
 
 
+def _cpu_cores() -> int:
+    # La mitad de los núcleos: el equipo sigue respondiendo mientras Applio trabaja.
+    return max(1, (os.cpu_count() or 2) // 2)
+
+
 def _experiment_read(request: Request, session: Session, experiment: Experiment) -> ExperimentRead:
     job = _get_or_404(session, Job, UUID(experiment.job_id), "Trabajo")
     result = ExperimentRead(
@@ -317,6 +325,19 @@ def _experiment_read(request: Request, session: Session, experiment: Experiment)
             )
             for entry in manifest["included"]
         ]
+    if experiment.extract_job_id:
+        extract_job = _get_or_404(session, Job, UUID(experiment.extract_job_id), "Trabajo")
+        result.extract_job = JobRead.model_validate(extract_job)
+    extraction = read_json(manifest_path.parent / "extraction.json")
+    if extraction:
+        result.extraction = ExtractionRead(
+            f0_method=extraction["params"]["f0_method"],
+            embedder_model=extraction["params"]["embedder_model"],
+            segments=extraction["segments"],
+            features=extraction["features"],
+            device=extraction["device"],
+            finished_at=extraction["finished_at"],
+        )
     return result
 
 
@@ -351,8 +372,7 @@ def prepare_dataset(dataset_id: UUID, payload: ExperimentCreate, request: Reques
         "experiment_id": experiment_id,
         "dataset_id": dataset.id,
         "sample_rate": payload.sample_rate,
-        # La mitad de los núcleos: el equipo sigue respondiendo mientras se prepara.
-        "cpu_cores": max(1, (os.cpu_count() or 2) // 2),
+        "cpu_cores": _cpu_cores(),
         "files": [
             {
                 "id": record.id,
@@ -394,3 +414,46 @@ def list_experiments(dataset_id: UUID, request: Request, session: DbSession) -> 
 @router.get("/experiments/{experiment_id}", response_model=ExperimentRead)
 def get_experiment(experiment_id: UUID, request: Request, session: DbSession) -> ExperimentRead:
     return _experiment_read(request, session, _get_or_404(session, Experiment, experiment_id, "Experimento"))
+
+
+# --- extracción de características (Paso 14) ---------------------------------
+
+
+@router.post("/experiments/{experiment_id}/extract", response_model=ExperimentRead)
+def extract_features(
+    experiment_id: UUID, payload: ExtractCreate, request: Request, response: Response, session: DbSession
+) -> ExperimentRead:
+    """Lanza `core.py extract` (202). Si ya se extrajo con los mismos segmentos y parámetros, no repite (200)."""
+    experiment = _get_or_404(session, Experiment, experiment_id, "Experimento")
+    prepare_job = _get_or_404(session, Job, UUID(experiment.job_id), "Trabajo")
+    if prepare_job.status != "succeeded":
+        raise HTTPException(status_code=409, detail="Primero hay que terminar de preparar las grabaciones.")
+    if experiment.extract_job_id:
+        previous = _get_or_404(session, Job, UUID(experiment.extract_job_id), "Trabajo")
+        if previous.status in ("queued", "running"):
+            raise HTTPException(status_code=409, detail="La extracción ya está en marcha.")
+    data_dir = request.app.state.settings.data_dir
+    params = extraction_params(experiment.sample_rate, payload.f0_method, payload.embedder_model)
+    if extraction_is_current(data_dir, experiment.id, params):
+        response.status_code = status.HTTP_200_OK
+        return _experiment_read(request, session, experiment)
+    try:
+        locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+    job_id = _jobs(request).submit(
+        "extract_features",
+        {
+            "data_dir": str(data_dir),
+            "experiment_id": experiment.id,
+            "sample_rate": experiment.sample_rate,
+            "f0_method": payload.f0_method,
+            "embedder_model": payload.embedder_model,
+            "cpu_cores": _cpu_cores(),
+        },
+    )
+    experiment.extract_job_id = job_id
+    session.commit()
+    response.status_code = status.HTTP_202_ACCEPTED
+    return _experiment_read(request, session, experiment)

@@ -55,12 +55,15 @@ function experiment(overrides: Partial<Experiment>): Experiment {
     job: job({}),
     totals: null,
     files: null,
+    extract_job: null,
+    extraction: null,
     ...overrides,
   };
 }
 
 let datasets: Record<string, ReturnType<typeof vi.fn>>;
 let jobs: Record<string, ReturnType<typeof vi.fn>>;
+let experiments: Record<string, ReturnType<typeof vi.fn>>;
 
 beforeEach(() => {
   datasets = {
@@ -68,7 +71,11 @@ beforeEach(() => {
     experiments: vi.fn().mockResolvedValue({ ok: true, data: [] }),
   };
   jobs = { get: vi.fn(), cancel: vi.fn() };
-  Object.defineProperty(window, 'voiceLab', { configurable: true, value: { datasets, jobs } });
+  experiments = { extract: vi.fn() };
+  Object.defineProperty(window, 'voiceLab', {
+    configurable: true,
+    value: { datasets, jobs, experiments },
+  });
 });
 
 afterEach(() => cleanup());
@@ -140,5 +147,69 @@ describe('Preparar para entrenar', () => {
     render(<PreparePanel datasetId={DATASET_ID} files={FILES} />);
     await user.click(await screen.findByRole('button', { name: 'Preparar grabaciones' }));
     expect(await screen.findByText('Applio no está instalado.')).toBeTruthy();
+  });
+
+  describe('extraer características', () => {
+    const prepared = () =>
+      experiment({
+        totals: { included_files: 2, excluded_files: 0, segments: 10, segment_seconds: 30 },
+        files: [],
+      });
+
+    it('no aparece si la preparación no terminó', async () => {
+      const running = experiment({ job: job({ status: 'running', progress: null }) });
+      datasets.experiments.mockResolvedValue({ ok: true, data: [running] });
+      jobs.get.mockResolvedValue({ ok: true, data: running.job });
+      render(<PreparePanel datasetId={DATASET_ID} files={FILES} />);
+      expect(await screen.findByText('Última preparación')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Extraer características' })).toBeNull();
+    });
+
+    it('lanza la extracción con el método elegido y muestra el resultado', async () => {
+      const user = userEvent.setup();
+      const base = prepared();
+      const extractJob = job({
+        id: '77777777-7777-4777-8777-777777777777',
+        type: 'extract_features',
+      });
+      const done = {
+        ...base,
+        extract_job: extractJob,
+        extraction: {
+          f0_method: 'fcpe',
+          embedder_model: 'contentvec',
+          segments: 10,
+          features: 10,
+          device: 'cpu',
+          finished_at: '2026-12-01T10:05:00',
+        },
+      };
+      datasets.experiments.mockResolvedValueOnce({ ok: true, data: [base] });
+      datasets.experiments.mockResolvedValue({ ok: true, data: [done] });
+      jobs.get.mockImplementation((id: string) =>
+        Promise.resolve({ ok: true, data: id === extractJob.id ? extractJob : base.job }),
+      );
+      experiments.extract.mockResolvedValue({ ok: true, data: done });
+      render(<PreparePanel datasetId={DATASET_ID} files={FILES} />);
+
+      await user.selectOptions(await screen.findByLabelText('Método de tono'), 'fcpe');
+      await user.click(screen.getByRole('button', { name: 'Extraer características' }));
+      expect(experiments.extract).toHaveBeenCalledWith(base.id, { f0_method: 'fcpe' });
+      expect(await screen.findByText('Características listas')).toBeTruthy();
+      expect(screen.getByText(/tono: FCPE/)).toBeTruthy();
+      expect(screen.getByText(/calculado en CPU/)).toBeTruthy();
+    });
+
+    it('avisa cuando no hace falta repetirla', async () => {
+      const user = userEvent.setup();
+      const extractJob = job({ id: '77777777-7777-4777-8777-777777777777' });
+      const done = { ...prepared(), extract_job: extractJob };
+      datasets.experiments.mockResolvedValue({ ok: true, data: [done] });
+      jobs.get.mockResolvedValue({ ok: true, data: extractJob });
+      experiments.extract.mockResolvedValue({ ok: true, data: done });
+      render(<PreparePanel datasetId={DATASET_ID} files={FILES} />);
+      await user.click(await screen.findByRole('button', { name: 'Extraer características' }));
+      expect(await screen.findByText(/no hace falta repetirlo/)).toBeTruthy();
+    });
   });
 });

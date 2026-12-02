@@ -48,6 +48,10 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     prepare: (datasetId, input) => ipcRenderer.invoke('datasets:prepare', datasetId, input),
     experiments: (datasetId) => ipcRenderer.invoke('datasets:experiments', datasetId),
   }),
+  experiments: Object.freeze({
+    extract: (experimentId, input) =>
+      ipcRenderer.invoke('experiments:extract', experimentId, input),
+  }),
 } satisfies VoiceLabApi);
 
 contextBridge.exposeInMainWorld('voiceLab', voiceLabApi);

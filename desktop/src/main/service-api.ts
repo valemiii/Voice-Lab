@@ -3,6 +3,7 @@ import type {
   ApiFieldError,
   ApiResult,
   DatasetInput,
+  ExtractInput,
   PrepareInput,
   ProjectInput,
 } from '../shared/voice-lab-api';
@@ -97,6 +98,16 @@ export function toPrepareInput(value: unknown): PrepareInput {
     sample_rate: rate as PrepareInput['sample_rate'],
     excluded_file_ids: excluded.map(requireId),
   };
+}
+
+const F0_METHODS = ['rmvpe', 'fcpe', 'crepe'] as const;
+
+export function toExtractInput(value: unknown): ExtractInput {
+  const input = requireObject(value);
+  if (!F0_METHODS.includes(input.f0_method as ExtractInput['f0_method'])) {
+    throw new InvalidIpcArgument('Método de tono inválido');
+  }
+  return { f0_method: input.f0_method as ExtractInput['f0_method'] };
 }
 
 function isFieldErrors(value: unknown): value is ApiFieldError[] {

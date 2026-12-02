@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { DatasetFile, Experiment, PrepareSampleRate } from '../../shared/voice-lab-api';
+import type {
+  DatasetFile,
+  Experiment,
+  F0Method,
+  PrepareSampleRate,
+} from '../../shared/voice-lab-api';
 import { Button, Card, ErrorState } from './components';
 import { JobStatus, isFinalJob } from './JobStatus';
 import { formatDuration } from './ProjectsPanel';
@@ -33,6 +38,92 @@ function ExperimentResult({ experiment }: { experiment: Experiment }) {
   );
 }
 
+const F0_METHODS: { value: F0Method; label: string }[] = [
+  { value: 'rmvpe', label: 'RMVPE (recomendado)' },
+  { value: 'fcpe', label: 'FCPE (más rápido)' },
+  { value: 'crepe', label: 'CREPE (más lento)' },
+];
+
+/** Paso 14: extraer tono y rasgos de voz de los segmentos preparados. */
+function ExtractSection({
+  experiment,
+  onChanged,
+}: {
+  experiment: Experiment;
+  onChanged: () => void;
+}) {
+  const [method, setMethod] = useState<F0Method>('rmvpe');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const running = experiment.extract_job !== null && !isFinalJob(experiment.extract_job);
+  const { extraction } = experiment;
+
+  async function start() {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const result = await window.voiceLab.experiments.extract(experiment.id, { f0_method: method });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    if (result.data.extract_job?.id === experiment.extract_job?.id) {
+      setNotice('Ya estaba hecho con estos segmentos y este método; no hace falta repetirlo.');
+    }
+    onChanged();
+  }
+
+  return (
+    <div className="prepare-latest">
+      <h3>Extraer características</h3>
+      <p className="prepare-hint">
+        Applio analiza el tono y los rasgos de tu voz en cada segmento. En CPU puede tardar varios
+        minutos.
+      </p>
+      <div className="prepare-controls">
+        <label>
+          Método de tono{' '}
+          <select
+            className="text-input"
+            aria-label="Método de tono"
+            value={method}
+            disabled={running || busy}
+            onChange={(event) => setMethod(event.target.value as F0Method)}
+          >
+            {F0_METHODS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button variant="primary" disabled={running || busy} onClick={() => void start()}>
+          {busy ? 'Iniciando…' : 'Extraer características'}
+        </Button>
+      </div>
+      {notice && <p className="prepare-hint">{notice}</p>}
+      {error && <ErrorState message={error} />}
+      {experiment.extract_job && (
+        <JobStatus
+          key={experiment.extract_job.id}
+          jobId={experiment.extract_job.id}
+          initialJob={experiment.extract_job}
+          onFinished={onChanged}
+        />
+      )}
+      {extraction && (
+        <p>
+          <strong>Características listas</strong> para {extraction.features} de{' '}
+          {extraction.segments} segmentos (tono: {extraction.f0_method.toUpperCase()}, rasgos:{' '}
+          {extraction.embedder_model}, calculado en {extraction.device.toUpperCase()}).
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Paso 13: elegir qué grabaciones entran y prepararlas con Applio. */
 export function PreparePanel({ datasetId, files }: { datasetId: string; files: DatasetFile[] }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -52,7 +143,9 @@ export function PreparePanel({ datasetId, files }: { datasetId: string; files: D
   }, [load]);
 
   const included = files.filter((file) => !excluded.has(file.id));
-  const running = latest !== null && !isFinalJob(latest.job);
+  const running =
+    latest !== null &&
+    (!isFinalJob(latest.job) || (latest.extract_job !== null && !isFinalJob(latest.extract_job)));
 
   function toggle(id: string) {
     setExcluded((current) => {
@@ -145,6 +238,9 @@ export function PreparePanel({ datasetId, files }: { datasetId: string; files: D
           />
           <ExperimentResult experiment={latest} />
         </div>
+      )}
+      {latest?.job.status === 'succeeded' && latest.totals && (
+        <ExtractSection experiment={latest} onChanged={() => void load()} />
       )}
     </Card>
   );

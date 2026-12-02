@@ -93,6 +93,21 @@ export interface ExperimentFileSummary {
   segment_seconds: number;
 }
 
+export type F0Method = 'rmvpe' | 'fcpe' | 'crepe';
+
+export interface ExtractInput {
+  f0_method: F0Method;
+}
+
+export interface Extraction {
+  f0_method: string;
+  embedder_model: string;
+  segments: number;
+  features: number;
+  device: string;
+  finished_at: string;
+}
+
 /** Preparación de un dataset para entrenar (Applio preprocess sobre copias). */
 export interface Experiment {
   id: string;
@@ -111,6 +126,9 @@ export interface Experiment {
     segment_seconds: number;
   } | null;
   files: ExperimentFileSummary[] | null;
+  /** Último trabajo de extracción (Paso 14) y su resultado si terminó bien. */
+  extract_job: Job | null;
+  extraction: Extraction | null;
 }
 
 export interface StorageSettings {
@@ -162,5 +180,9 @@ export interface VoiceLabApi {
     /** Lanza la preparación para entrenar (trabajo de la cola). */
     prepare: (datasetId: string, input: PrepareInput) => Promise<ApiResult<Experiment>>;
     experiments: (datasetId: string) => Promise<ApiResult<Experiment[]>>;
+  };
+  experiments: {
+    /** Extrae características; si ya estaban hechas con lo mismo, no relanza el trabajo. */
+    extract: (experimentId: string, input: ExtractInput) => Promise<ApiResult<Experiment>>;
   };
 }

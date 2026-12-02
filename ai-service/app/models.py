@@ -117,6 +117,10 @@ class Experiment(Base):
     sample_rate: Mapped[int] = mapped_column(Integer)
     excluded_file_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
+    # Última extracción de características lanzada (Paso 14); el detalle está en extraction.json.
+    extract_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("jobs.id", ondelete="RESTRICT"), index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

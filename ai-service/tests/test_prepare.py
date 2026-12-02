@@ -20,12 +20,27 @@ FAKE_CORE = textwrap.dedent(
     """
     import os, shutil, sys, time
     args = sys.argv[1:]
-    assert args[0] == "preprocess", args
+    command = args[0]
     opts = dict(zip(args[1::2], args[2::2]))
     print("argumentos", " ".join(args), flush=True)
     if os.environ.get("FAKE_APPLIO_SLEEP"):
         time.sleep(float(os.environ["FAKE_APPLIO_SLEEP"]))
-    out = os.path.join(os.environ["APPLIO_LOGS_DIR"], opts["--model-name"], "sliced_audios")
+    model = os.path.join(os.environ["APPLIO_LOGS_DIR"], opts["--model-name"])
+    if command == "extract":
+        if os.environ.get("FAKE_APPLIO_EXTRACT_FAIL"):
+            print("ERROR: Feature extraction failed", flush=True)
+            sys.exit(0)  # core.py sale con 0 aunque el script falle
+        names = sorted(os.listdir(os.path.join(model, "sliced_audios")))
+        print("Starting pitch extraction on cpu using " + opts["--f0-method"], flush=True)
+        for folder, suffix in (("f0", ".wav.npy"), ("f0_voiced", ".wav.npy"), ("extracted", ".npy")):
+            os.makedirs(os.path.join(model, folder), exist_ok=True)
+            for name in names:
+                open(os.path.join(model, folder, name[:-4] + suffix), "wb").write(b"x")
+        print("Starting embedding extraction with 1 cores on cpu...", flush=True)
+        open(os.path.join(model, "filelist.txt"), "w").write(" ".join(names))
+        sys.exit(0)
+    assert command == "preprocess", args
+    out = os.path.join(model, "sliced_audios")
     os.makedirs(out, exist_ok=True)
     if os.environ.get("FAKE_APPLIO_EMPTY"):
         print("Preprocessing failed", flush=True)

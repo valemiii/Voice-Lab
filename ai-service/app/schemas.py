@@ -120,6 +120,22 @@ class ExperimentCreate(_Input):
     excluded_file_ids: list[UUID] = Field(default_factory=list, max_length=500)
 
 
+class ExtractCreate(_Input):
+    """Parámetros de `core.py extract` que ofrece Voice Lab (ver docs/ENGINE_DECISION.md)."""
+
+    f0_method: Literal["rmvpe", "crepe", "fcpe"] = "rmvpe"
+    embedder_model: Literal["contentvec"] = "contentvec"
+
+
+class ExtractionRead(BaseModel):
+    f0_method: str
+    embedder_model: str
+    segments: int
+    features: int
+    device: str
+    finished_at: datetime
+
+
 class ExperimentFileSummary(BaseModel):
     file_id: str
     original_name: str
@@ -139,3 +155,6 @@ class ExperimentRead(BaseModel):
     # Solo cuando el manifiesto existe (preparación terminada).
     totals: dict[str, Any] | None = None
     files: list[ExperimentFileSummary] | None = None
+    # Paso 14: último trabajo de extracción y, si terminó bien, su resultado.
+    extract_job: JobRead | None = None
+    extraction: ExtractionRead | None = None

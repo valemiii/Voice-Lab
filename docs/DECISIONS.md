@@ -30,3 +30,9 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - Trazabilidad: Applio nombra los segmentos `<sid>_<idx0>_<idx1>.wav`, con `idx0` = orden de `os.walk` sobre `input/`; Voice Lab calcula ese mismo orden y lo guarda en el manifiesto.
 - Applio puede salir con código 0 aunque falle: se considera fallo si no hay segmentos.
 - Se usa la mitad de los núcleos de CPU para que el equipo siga respondiendo.
+
+## 2026-12-01 - Extracción de características (Paso 14)
+
+- Solo se ofrece el extractor `contentvec` (el único descargado y verificado); métodos de tono rmvpe (por defecto), fcpe y crepe, tal como los lista `core.py extract --help`.
+- No repetir: `extraction.json` guarda una huella SHA-256 de (hashes de segmentos + parámetros + commit de Applio). Si coincide y los archivos siguen ahí, la API responde 200 sin crear trabajo.
+- Se ejecuta en CPU (`--gpu` no se pasa; Applio usa CPU por defecto y PyTorch está instalado en versión CPU). `extraction.json` registra `device: cpu`.

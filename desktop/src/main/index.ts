@@ -24,6 +24,7 @@ import {
   requireSeconds,
   toAbsolutePaths,
   toDatasetInput,
+  toExtractInput,
   toPrepareInput,
   toProjectInput,
   type ServiceConnection,
@@ -483,6 +484,16 @@ ipcMain.handle('datasets:experiments', (_event, datasetId: unknown) =>
       serviceConnection,
       'GET',
       `/v1/datasets/${requireId(datasetId)}/experiments`,
+    ),
+  ),
+);
+ipcMain.handle('experiments:extract', (_event, experimentId: unknown, input: unknown) =>
+  guardIpc(() =>
+    callService<Experiment>(
+      serviceConnection,
+      'POST',
+      `/v1/experiments/${requireId(experimentId)}/extract`,
+      toExtractInput(input),
     ),
   ),
 );
