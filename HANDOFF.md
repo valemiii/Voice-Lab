@@ -1,8 +1,31 @@
 # HANDOFF - estado real de Voice Lab
 
 Ultimo bloque/paso implementado: Paso 14 (extraccion de caracteristicas con Applio) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`
 Fecha: 2026-12-01
+
+---
+
+## >>> LEER PRIMERO: PAUSA (2026-12-01) - prueba pendiente del Paso 14 <<<
+
+**Para quien continue:** la usuaria pidio pausar aqui. Todo esta guardado en git (rama
+`feature/bloque-b`). No hay trabajos en curso: su preparacion existe pero aun no lanzo la
+extraccion. Cuando diga "continuemos" o "sigue", NO empieces el Paso 15: primero guiala en
+esta prueba, en espanol y con pasos cortos:
+
+1. Si la app esta abierta, cerrarla (Ctrl + C en la ventana de PowerShell donde corre).
+2. Abrirla: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`
+   (al arrancar aplica la migracion `0003`).
+3. "Mis proyectos de voz" -> su dataset -> seccion "Preparar para entrenar".
+4. En "Extraer caracteristicas" dejar RMVPE y pulsar el boton. Esperar (CPU, varios minutos).
+5. Debe terminar con "Caracteristicas listas para N de 79 segmentos". Si falla, pedir el
+   mensaje del trabajo y revisar el log en `C:\Users\Lenovo\Documents\prueba\logs\jobs\`.
+
+Al confirmarla: anotarla en "Que funciona", quitar esta seccion, commit y empezar el Paso 15
+(entrenamiento). Recordarle que solo tiene ~3 min de voz y conviene grabar hasta 10 min o mas.
+
+Contexto: los Pasos 10-12 (conversion y AMD) se saltaron porque la usuaria prioriza entrenar;
+siguen pendientes, igual que arreglar la busqueda en la barra de Escuchar.
 
 ---
 
