@@ -131,6 +131,63 @@ export interface Experiment {
   extraction: Extraction | null;
 }
 
+export interface TrainingInput {
+  name: string;
+  total_epoch: number;
+  batch_size: number;
+  save_every_epoch: number;
+  /** true = continuar desde el último checkpoint guardado. */
+  resume: boolean;
+}
+
+/** Resumen que la usuaria revisa y confirma antes de entrenar. */
+export interface TrainingPlan {
+  ready: boolean;
+  reason: string | null;
+  segments: number;
+  segment_seconds: number;
+  features: number;
+  sample_rate: number;
+  backend: string;
+  backend_detail: string;
+  ram_bytes: number | null;
+  suggested_batch_size: number;
+  disk_free_bytes: number;
+  estimated_bytes: number;
+  can_resume: boolean;
+  resume_from_epoch: number | null;
+}
+
+export interface TrainingResult {
+  final_epoch: number;
+  final_step: number;
+  start_epoch: number;
+  resumed: boolean;
+  device: string;
+  model_file: string;
+  model_size_bytes: number;
+  index_file: string | null;
+  started_at: string;
+  finished_at: string;
+}
+
+export interface Training {
+  id: string;
+  name: string | null;
+  experiment_id: string;
+  dataset_id: string;
+  configuration: {
+    total_epoch: number;
+    batch_size: number;
+    save_every_epoch: number;
+    resume: boolean;
+    resume_from_epoch: number | null;
+  };
+  job: Job;
+  /** Solo si terminó bien. */
+  result: TrainingResult | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -184,5 +241,13 @@ export interface VoiceLabApi {
   experiments: {
     /** Extrae características; si ya estaban hechas con lo mismo, no relanza el trabajo. */
     extract: (experimentId: string, input: ExtractInput) => Promise<ApiResult<Experiment>>;
+    trainingPlan: (
+      experimentId: string,
+      totalEpoch: number,
+      saveEveryEpoch: number,
+    ) => Promise<ApiResult<TrainingPlan>>;
+    /** Lanza el entrenamiento (la usuaria ya confirmó el resumen). */
+    train: (experimentId: string, input: TrainingInput) => Promise<ApiResult<Training>>;
+    trainings: (experimentId: string) => Promise<ApiResult<Training[]>>;
   };
 }

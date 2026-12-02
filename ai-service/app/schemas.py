@@ -158,3 +158,45 @@ class ExperimentRead(BaseModel):
     # Paso 14: último trabajo de extracción y, si terminó bien, su resultado.
     extract_job: JobRead | None = None
     extraction: ExtractionRead | None = None
+
+
+class TrainingCreate(_Input):
+    """Parámetros de `core.py train` que ofrece Voice Lab (ver docs/ENGINE_DECISION.md)."""
+
+    name: Name
+    total_epoch: int = Field(default=20, ge=1, le=1000)
+    # Applio admite hasta 50; en CPU con poca memoria más de 16 no tiene sentido.
+    batch_size: int = Field(default=4, ge=1, le=16)
+    save_every_epoch: int = Field(default=5, ge=1, le=100)
+    # True = continuar desde el último checkpoint guardado de este experimento.
+    resume: bool = False
+
+
+class TrainingPlan(BaseModel):
+    """Resumen que la usuaria revisa y confirma antes de entrenar."""
+
+    ready: bool
+    reason: str | None
+    segments: int
+    segment_seconds: float
+    features: int
+    sample_rate: int
+    backend: str
+    backend_detail: str
+    ram_bytes: int | None
+    suggested_batch_size: int
+    disk_free_bytes: int
+    estimated_bytes: int
+    can_resume: bool
+    resume_from_epoch: int | None
+
+
+class TrainingRead(BaseModel):
+    id: str
+    name: str | None
+    experiment_id: str
+    dataset_id: str
+    configuration: dict[str, Any]
+    job: JobRead
+    # Solo si terminó bien: contenido de training.json.
+    result: dict[str, Any] | None = None

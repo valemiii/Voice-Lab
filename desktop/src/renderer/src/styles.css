@@ -1500,3 +1500,20 @@ a:focus-visible {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.training-form label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.training-number {
+  width: 84px;
+}
+
+.training-summary,
+.training-history {
+  margin: 8px 0;
+  padding-left: 20px;
+  line-height: 1.6;
+}

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import shutil
+import sys
 from pathlib import Path
 from typing import Annotated
 from uuid import UUID
@@ -18,7 +21,17 @@ from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
 from app.jobs.extract import extraction_is_current, extraction_params, read_json
-from app.models import Dataset, DatasetFile, Experiment, FileValidationStatus, Job, Project, new_id
+from app.jobs.train import estimated_training_bytes, resume_point
+from app.models import (
+    Dataset,
+    DatasetFile,
+    Experiment,
+    FileValidationStatus,
+    Job,
+    Project,
+    TrainingRun,
+    new_id,
+)
 from app.schemas import (
     AudioAnalysisRead,
     CleanupResult,
@@ -36,6 +49,9 @@ from app.schemas import (
     SleepJobCreate,
     SourceFile,
     StorageInfo,
+    TrainingCreate,
+    TrainingPlan,
+    TrainingRead,
 )
 from app.storage import AudioValidationError, cleanup_temp, from_relative, safe_path, store_copy, temp_size_bytes
 
@@ -457,3 +473,200 @@ def extract_features(
     session.commit()
     response.status_code = status.HTTP_202_ACCEPTED
     return _experiment_read(request, session, experiment)
+
+
+# --- entrenamiento (Paso 15) ---------------------------------------------------
+
+
+def _ram_bytes() -> int | None:
+    """Memoria física total; None si no se puede leer."""
+    if sys.platform == "win32":
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong),
+                ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong),
+                ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong),
+                ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong),
+                ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+
+        memory = MemoryStatus()
+        memory.dwLength = ctypes.sizeof(MemoryStatus)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+            return int(memory.ullTotalPhys)
+        return None
+    try:
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except (ValueError, OSError, AttributeError):
+        return None
+
+
+def _suggested_batch_size(ram: int | None) -> int:
+    # En CPU el lote vive en la RAM: con 8 GB o menos, lotes pequeños.
+    if ram is None or ram <= 8 * 1024**3:
+        return 2
+    return 4
+
+
+def _job_busy(session: Session, job_id: str | None) -> bool:
+    if not job_id:
+        return False
+    job = session.get(Job, job_id)
+    return job is not None and job.status in ("queued", "running")
+
+
+def _training_busy(session: Session, experiment_id: str) -> bool:
+    jobs = list(session.scalars(select(TrainingRun.job_id).where(TrainingRun.experiment_id == experiment_id)))
+    return any(_job_busy(session, job_id) for job_id in jobs)
+
+
+def _training_read(request: Request, session: Session, run: TrainingRun) -> TrainingRead:
+    job = _get_or_404(session, Job, UUID(run.job_id), "Trabajo")
+    # El estado de verdad es el del trabajo; se copia para que la tabla no quede desfasada.
+    if run.status != job.status or run.finished_at != job.finished_at:
+        run.status, run.started_at, run.finished_at = job.status, job.started_at, job.finished_at
+        session.commit()
+    result = None
+    if job.status == "succeeded":
+        data_dir = request.app.state.settings.data_dir
+        result = read_json(safe_path(data_dir, "experiments", run.experiment_id, "trainings", run.id, "training.json"))
+    return TrainingRead(
+        id=run.id,
+        name=run.name,
+        experiment_id=run.experiment_id,
+        dataset_id=run.dataset_id,
+        configuration=run.configuration_json,
+        job=JobRead.model_validate(job),
+        result=result,
+    )
+
+
+def _training_plan(
+    request: Request, session: Session, experiment: Experiment, total_epoch: int, save_every: int
+) -> TrainingPlan:
+    data_dir = request.app.state.settings.data_dir
+    experiment_dir = safe_path(data_dir, "experiments", experiment.id)
+    manifest = read_json(experiment_dir / "manifest.json") or {}
+    extraction = read_json(experiment_dir / "extraction.json")
+    reason = None
+    if not extraction or not extraction_is_current(data_dir, experiment.id, extraction["params"]):
+        reason = "Primero hay que extraer las características de esta preparación."
+    elif _job_busy(session, experiment.extract_job_id) or _training_busy(session, experiment.id):
+        reason = "Ya hay un trabajo en marcha con esta preparación."
+    ram = _ram_bytes()
+    state = resume_point(data_dir, experiment.id)
+    totals = manifest.get("totals", {})
+    return TrainingPlan(
+        ready=reason is None,
+        reason=reason,
+        segments=int(totals.get("segments", 0)),
+        segment_seconds=float(totals.get("segment_seconds", 0.0)),
+        features=int(extraction["features"]) if extraction else 0,
+        sample_rate=experiment.sample_rate,
+        # Regla 4: Applio se ejecuta con --gpu - (CPU); no hay backend de GPU validado.
+        backend="CPU",
+        backend_detail="PyTorch en modo CPU (sin GPU validada en este equipo)",
+        ram_bytes=ram,
+        suggested_batch_size=_suggested_batch_size(ram),
+        disk_free_bytes=shutil.disk_usage(data_dir).free,
+        estimated_bytes=estimated_training_bytes(total_epoch, save_every),
+        can_resume=state is not None,
+        resume_from_epoch=int(state["last_saved_epoch"]) if state else None,
+    )
+
+
+@router.get("/experiments/{experiment_id}/training-plan", response_model=TrainingPlan)
+def training_plan(
+    experiment_id: UUID,
+    request: Request,
+    session: DbSession,
+    total_epoch: Annotated[int, Query(ge=1, le=1000)] = 20,
+    save_every_epoch: Annotated[int, Query(ge=1, le=100)] = 5,
+) -> TrainingPlan:
+    experiment = _get_or_404(session, Experiment, experiment_id, "Experimento")
+    return _training_plan(request, session, experiment, total_epoch, save_every_epoch)
+
+
+@router.post(
+    "/experiments/{experiment_id}/trainings", response_model=TrainingRead, status_code=status.HTTP_202_ACCEPTED
+)
+def start_training(experiment_id: UUID, payload: TrainingCreate, request: Request, session: DbSession) -> TrainingRead:
+    """Lanza `core.py train` como trabajo de la cola (después de que la usuaria confirme el resumen)."""
+    experiment = _get_or_404(session, Experiment, experiment_id, "Experimento")
+    plan = _training_plan(request, session, experiment, payload.total_epoch, payload.save_every_epoch)
+    if not plan.ready:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=plan.reason)
+    if payload.resume:
+        if not plan.can_resume:
+            raise HTTPException(status_code=409, detail="No hay un entrenamiento guardado que se pueda continuar.")
+        if payload.total_epoch <= (plan.resume_from_epoch or 0):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Para continuar, el total de épocas debe ser mayor que {plan.resume_from_epoch}.",
+            )
+    if plan.estimated_bytes > plan.disk_free_bytes:
+        raise HTTPException(status_code=409, detail="No hay espacio suficiente en el disco para entrenar.")
+    try:
+        locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+    dataset = _get_or_404(session, Dataset, UUID(experiment.dataset_id), "Dataset")
+    run_id = new_id()
+    configuration = {
+        "total_epoch": payload.total_epoch,
+        "batch_size": payload.batch_size,
+        "save_every_epoch": payload.save_every_epoch,
+        "resume": payload.resume,
+        "resume_from_epoch": plan.resume_from_epoch if payload.resume else None,
+        "sample_rate": experiment.sample_rate,
+        "device": "cpu",
+    }
+    job_id = _jobs(request).submit(
+        "train_model",
+        {
+            "data_dir": str(request.app.state.settings.data_dir),
+            "experiment_id": experiment.id,
+            "run_id": run_id,
+            "total_epoch": payload.total_epoch,
+            "batch_size": payload.batch_size,
+            "save_every_epoch": payload.save_every_epoch,
+            "resume": payload.resume,
+        },
+    )
+    run = TrainingRun(
+        id=run_id,
+        name=payload.name,
+        experiment_id=experiment.id,
+        job_id=job_id,
+        project_id=dataset.project_id,
+        dataset_id=dataset.id,
+        engine="applio",
+        engine_version=APPLIO_VERSION,
+        configuration_json=configuration,
+        log_path=f"logs/jobs/{job_id}.log",
+    )
+    session.add(run)
+    session.commit()
+    return _training_read(request, session, run)
+
+
+@router.get("/experiments/{experiment_id}/trainings", response_model=list[TrainingRead])
+def list_trainings(experiment_id: UUID, request: Request, session: DbSession) -> list[TrainingRead]:
+    _get_or_404(session, Experiment, experiment_id, "Experimento")
+    query = (
+        select(TrainingRun)
+        .where(TrainingRun.experiment_id == str(experiment_id))
+        .order_by(literal_column("training_runs.rowid").desc())
+    )
+    return [_training_read(request, session, run) for run in list(session.scalars(query))]
+
+
+@router.get("/trainings/{training_id}", response_model=TrainingRead)
+def get_training(training_id: UUID, request: Request, session: DbSession) -> TrainingRead:
+    return _training_read(request, session, _get_or_404(session, TrainingRun, training_id, "Entrenamiento"))

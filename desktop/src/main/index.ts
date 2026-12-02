@@ -14,6 +14,8 @@ import type {
   Job,
   Project,
   StorageSettings,
+  Training,
+  TrainingPlan,
 } from '../shared/voice-lab-api';
 import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
 import {
@@ -25,6 +27,8 @@ import {
   toAbsolutePaths,
   toDatasetInput,
   toExtractInput,
+  toTrainingInput,
+  trainingPlanQuery,
   toPrepareInput,
   toProjectInput,
   type ServiceConnection,
@@ -494,6 +498,36 @@ ipcMain.handle('experiments:extract', (_event, experimentId: unknown, input: unk
       'POST',
       `/v1/experiments/${requireId(experimentId)}/extract`,
       toExtractInput(input),
+    ),
+  ),
+);
+ipcMain.handle(
+  'experiments:training-plan',
+  (_event, experimentId: unknown, totalEpoch: unknown, saveEveryEpoch: unknown) =>
+    guardIpc(() =>
+      callService<TrainingPlan>(
+        serviceConnection,
+        'GET',
+        `/v1/experiments/${requireId(experimentId)}/training-plan?${trainingPlanQuery(totalEpoch, saveEveryEpoch)}`,
+      ),
+    ),
+);
+ipcMain.handle('experiments:train', (_event, experimentId: unknown, input: unknown) =>
+  guardIpc(() =>
+    callService<Training>(
+      serviceConnection,
+      'POST',
+      `/v1/experiments/${requireId(experimentId)}/trainings`,
+      toTrainingInput(input),
+    ),
+  ),
+);
+ipcMain.handle('experiments:trainings', (_event, experimentId: unknown) =>
+  guardIpc(() =>
+    callService<Training[]>(
+      serviceConnection,
+      'GET',
+      `/v1/experiments/${requireId(experimentId)}/trainings`,
     ),
   ),
 );

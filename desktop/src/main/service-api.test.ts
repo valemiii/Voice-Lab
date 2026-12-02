@@ -11,6 +11,8 @@ import {
   toExtractInput,
   toPrepareInput,
   toProjectInput,
+  toTrainingInput,
+  trainingPlanQuery,
 } from './service-api';
 
 const connection = { baseUrl: 'http://127.0.0.1:1', token: 'secreto' };
@@ -23,6 +25,24 @@ describe('validación de argumentos IPC', () => {
     expect(toExtractInput({ f0_method: 'rmvpe', otro: 1 })).toEqual({ f0_method: 'rmvpe' });
     expect(() => toExtractInput({ f0_method: 'harvest' })).toThrow(InvalidIpcArgument);
     expect(() => toExtractInput(null)).toThrow(InvalidIpcArgument);
+  });
+
+  it('valida los parámetros de entrenamiento', () => {
+    const valid = {
+      name: 'Mi voz',
+      total_epoch: 20,
+      batch_size: 2,
+      save_every_epoch: 5,
+      resume: false,
+    };
+    expect(toTrainingInput({ ...valid, extra: 1 })).toEqual(valid);
+    expect(() => toTrainingInput({ ...valid, total_epoch: 0 })).toThrow(InvalidIpcArgument);
+    expect(() => toTrainingInput({ ...valid, batch_size: 2.5 })).toThrow(InvalidIpcArgument);
+    expect(() => toTrainingInput({ ...valid, batch_size: 17 })).toThrow(InvalidIpcArgument);
+    expect(() => toTrainingInput({ ...valid, resume: 'si' })).toThrow(InvalidIpcArgument);
+    expect(() => toTrainingInput({ ...valid, name: 3 })).toThrow(InvalidIpcArgument);
+    expect(trainingPlanQuery(20, 5)).toBe('total_epoch=20&save_every_epoch=5');
+    expect(() => trainingPlanQuery('20&x=1', 5)).toThrow(InvalidIpcArgument);
   });
 
   it('valida la preparación para entrenar', () => {

@@ -51,6 +51,10 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
   experiments: Object.freeze({
     extract: (experimentId, input) =>
       ipcRenderer.invoke('experiments:extract', experimentId, input),
+    trainingPlan: (experimentId, totalEpoch, saveEveryEpoch) =>
+      ipcRenderer.invoke('experiments:training-plan', experimentId, totalEpoch, saveEveryEpoch),
+    train: (experimentId, input) => ipcRenderer.invoke('experiments:train', experimentId, input),
+    trainings: (experimentId) => ipcRenderer.invoke('experiments:trainings', experimentId),
   }),
 } satisfies VoiceLabApi);
 

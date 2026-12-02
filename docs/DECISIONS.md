@@ -36,3 +36,14 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - Solo se ofrece el extractor `contentvec` (el único descargado y verificado); métodos de tono rmvpe (por defecto), fcpe y crepe, tal como los lista `core.py extract --help`.
 - No repetir: `extraction.json` guarda una huella SHA-256 de (hashes de segmentos + parámetros + commit de Applio). Si coincide y los archivos siguen ahí, la API responde 200 sin crear trabajo.
 - Se ejecuta en CPU (`--gpu` no se pasa; Applio usa CPU por defecto y PyTorch está instalado en versión CPU). `extraction.json` registra `device: cpu`.
+
+## 2026-12-02 - Entrenamiento (Paso 15)
+
+- Se entrena en CPU pasando `--gpu -` de forma explícita (en `rvc/train/train.py`, "-" = CPU). No hay backend de GPU validado (Pasos 10-12 pendientes); `training.json` registra `device: cpu`.
+- Preentrenados HiFi-GAN por defecto de Applio (`--pretrained`, ya descargados y con SHA-256 en `THIRD_PARTY_NOTICES.md`). Vocoder `HiFi-GAN`, índice `Auto`.
+- `--save-only-latest`: un solo checkpoint G_/D_ (~1,24 GB medido a 40 kHz). Applio siempre guarda además los pesos de inferencia `model_<e>e_<s>s.pth` (~53 MB) en cada guardado (`--save-every-weights` es un flag con valor por defecto True).
+- Progreso: la barra de Applio incluye `epoch=N | step=S | ... batch=n/total`; el porcentaje es ((época-1) + lote/total) / épocas. Al continuar, empieza en las épocas ya hechas (es real: épocas completadas / total). Mientras Applio crea el índice el progreso es indeterminado.
+- Continuar: `training_state.json` guarda la huella de la extracción con la que se creó el checkpoint y la última época guardada. Solo se puede continuar con la misma extracción; si no, se empieza de cero con `--cleanup` (y Voice Lab borra pesos e índice sueltos de intentos anteriores).
+- Resultado: al terminar bien, los `model_*e_*s.pth` se mueven (sin renombrar) a `experiments/<id>/trainings/<run>/` y el índice se copia. El Paso 16 exportará desde ahí.
+- `TrainingRun.status/started_at/finished_at` se copian del trabajo al consultarlo; la verdad es el trabajo.
+- Lote sugerido: 2 con 8 GB de RAM o menos, 4 con más (en CPU el lote vive en la RAM). Máximo 16 en la app (Applio admite 50).

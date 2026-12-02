@@ -6,6 +6,7 @@ import type {
   ExtractInput,
   PrepareInput,
   ProjectInput,
+  TrainingInput,
 } from '../shared/voice-lab-api';
 
 /** Datos de conexión con el servicio Python; solo existen en el proceso principal. */
@@ -108,6 +109,32 @@ export function toExtractInput(value: unknown): ExtractInput {
     throw new InvalidIpcArgument('Método de tono inválido');
   }
   return { f0_method: input.f0_method as ExtractInput['f0_method'] };
+}
+
+function requireInteger(value: unknown, min: number, max: number, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw new InvalidIpcArgument(`${field} inválido`);
+  }
+  return value;
+}
+
+export function toTrainingInput(value: unknown): TrainingInput {
+  const input = requireObject(value);
+  if (typeof input.resume !== 'boolean') throw new InvalidIpcArgument('resume inválido');
+  return {
+    name: optionalString(input.name, 'name') ?? '',
+    total_epoch: requireInteger(input.total_epoch, 1, 1000, 'Número de épocas'),
+    batch_size: requireInteger(input.batch_size, 1, 16, 'Tamaño de lote'),
+    save_every_epoch: requireInteger(input.save_every_epoch, 1, 100, 'Frecuencia de guardado'),
+    resume: input.resume,
+  };
+}
+
+/** Consulta del resumen previo: solo enteros en rango (van en la URL). */
+export function trainingPlanQuery(totalEpoch: unknown, saveEveryEpoch: unknown): string {
+  const epochs = requireInteger(totalEpoch, 1, 1000, 'Número de épocas');
+  const every = requireInteger(saveEveryEpoch, 1, 100, 'Frecuencia de guardado');
+  return `total_epoch=${epochs}&save_every_epoch=${every}`;
 }
 
 function isFieldErrors(value: unknown): value is ApiFieldError[] {

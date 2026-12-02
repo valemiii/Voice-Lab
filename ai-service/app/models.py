@@ -125,9 +125,18 @@ class Experiment(Base):
 
 
 class TrainingRun(Base):
+    """Un entrenamiento (Paso 15). El estado real es el del trabajo (`job_id`); `status`,
+    `started_at` y `finished_at` se copian de él al consultarlo. El resultado está en
+    experiments/<experiment_id>/trainings/<id>/training.json."""
+
     __tablename__ = "training_runs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    name: Mapped[str | None] = mapped_column(String(120))
+    experiment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("experiments.id", ondelete="RESTRICT"), index=True
+    )
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), index=True)
     dataset_id: Mapped[str] = mapped_column(ForeignKey("datasets.id", ondelete="RESTRICT"), index=True)
     engine: Mapped[str] = mapped_column(String(40))

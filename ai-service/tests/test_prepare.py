@@ -26,6 +26,38 @@ FAKE_CORE = textwrap.dedent(
     if os.environ.get("FAKE_APPLIO_SLEEP"):
         time.sleep(float(os.environ["FAKE_APPLIO_SLEEP"]))
     model = os.path.join(os.environ["APPLIO_LOGS_DIR"], opts["--model-name"])
+    if command == "train":
+        # Imita la salida real de rvc/train/train.py (barra por lotes y resumen por época).
+        flags = {a for a in args if a in ("--cleanup", "--save-only-latest", "--pretrained")}
+        values = {k: v for k, v in zip(args, args[1:]) if k.startswith("--") and k not in flags}
+        total, save = int(values["--total-epoch"]), int(values["--save-every-epoch"])
+        g_path, d_path = os.path.join(model, "G_2333333.pth"), os.path.join(model, "D_2333333.pth")
+        if "--cleanup" in flags:
+            for path in (g_path, d_path):
+                if os.path.exists(path):
+                    os.remove(path)
+        start = int(open(g_path).read()) + 1 if os.path.exists(g_path) else 1
+        if os.environ.get("FAKE_APPLIO_TRAIN_FAIL"):
+            print("Training failed for model model. Please check the console logs.", flush=True)
+            sys.exit(0)
+        print("Training with CPU, this will take a long time.", flush=True)
+        step = (start - 1) * 3
+        for epoch in range(start, total + 1):
+            for batch in range(1, 4):
+                time.sleep(float(os.environ.get("FAKE_APPLIO_BATCH_SLEEP", "0")))
+                step += 1
+                print(f"epoch={epoch} | step={step} |  33%|###| batch={batch}/3 [00:01<00:02, 1.0it/s]", flush=True)
+            print(f"model | epoch={epoch} | step={step} | time=12:00:00 | training_speed=0:00:01", flush=True)
+            if epoch % save == 0:
+                open(g_path, "w").write(str(epoch))
+                open(d_path, "w").write(str(epoch))
+                open(os.path.join(model, f"model_{epoch}e_{step}s.pth"), "wb").write(b"pesos" * 10)
+        if total % save:
+            open(os.path.join(model, f"model_{total}e_{step}s.pth"), "wb").write(b"pesos" * 10)
+        print(f"Training has been successfully completed with {total} epoch, {step} steps and 1.0 loss gen.", flush=True)
+        open(os.path.join(model, "model.index"), "wb").write(b"indice")
+        print("Index file for model generated successfully.", flush=True)
+        sys.exit(0)
     if command == "extract":
         if os.environ.get("FAKE_APPLIO_EXTRACT_FAIL"):
             print("ERROR: Feature extraction failed", flush=True)

@@ -1,8 +1,32 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 14 (extraccion de caracteristicas con Applio) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`
+Ultimo bloque/paso implementado: Paso 15 (entrenamiento con Applio en CPU; falta la prueba de la usuaria) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 (ver git log)
 Fecha: 2026-12-02
+
+---
+
+## >>> LEER PRIMERO: prueba pendiente del Paso 15 [TU PRUEBA] <<<
+
+**Para quien continue:** el Paso 15 esta hecho y probado con Applio real, pero falta la prueba
+de la usuaria. Cuando diga "continuemos" o "sigue", guiala en espanol y con pasos cortos:
+
+1. Si la app esta abierta, cerrarla (Ctrl + C en la ventana de PowerShell donde corre).
+2. Abrirla: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`
+   (al arrancar aplica la migracion `0004`).
+3. Seccion "Entrenamiento": elegir su preparacion (79 segmentos), nombre, **prueba corta: 2 epocas**,
+   lote 4 (sugerido con 13,8 GB de RAM), guardar cada 1. "Revisar y entrenar" -> revisar el
+   resumen (CPU, espacio) -> "Confirmar y empezar".
+4. Mientras entrena: cambiar de seccion y volver (la app debe seguir respondiendo y el progreso
+   seguir: "Epoca N de 2", lote n/total, tiempo restante tras la primera epoca).
+5. Debe terminar con "Ultimo entrenamiento terminado: 2 epocas". Si falla, pedir el mensaje y
+   revisar `C:\Users\Lenovo\Documents\prueba\logs\jobs\<id>.log`.
+6. Despues, el entrenamiento real (la usuaria decidio entrenar con sus ~3 min): p. ej. 100-200
+   epocas, guardado cada 10. Con la velocidad medida en la prueba corta, calcular cuanto tardara
+   antes de lanzarlo. Probar tambien Cancelar y "Continuar desde la epoca X guardada".
+
+Al confirmarla: anotarla en "Que funciona", quitar esta seccion, commit y seguir con el Paso 16
+(exportar el modelo y "Mis modelos").
 
 ---
 
@@ -48,6 +72,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 14 (2026-12-01): pytest con Applio simulado (parametros registrados, no repetir con mismos segmentos y parametros, repetir con otro metodo, segmentos alterados -> fallo, Applio sin salida -> fallo, 409 sin preparacion, 422 metodo invalido) y **con Applio real** (`test_extract_with_real_applio`: caracteristicas para todos los segmentos, `filelist.txt` y `config.json`). Vitest del bloque de extraccion y de la validacion IPC.
 - [TU PRUEBA] Paso 14 (2026-12-02): la usuaria reinicio la app y extrajo caracteristicas (RMVPE) de su preparacion: trabajo "Completado"; el log muestra 79/79 segmentos (extraccion en ~70 s en CPU) y se genero `filelist.txt`.
 
+- Paso 15 (2026-12-02): pytest con Applio simulado (resumen previo, entrenamiento completo con pesos e indice movidos a `trainings/<run>/`, progreso por epoca leido del log, cancelar y continuar desde el checkpoint sin `--cleanup`, 422/409 de validacion, 409 con otro entrenamiento en marcha, fallo de Applio) y **con Applio real** (`test_train_with_real_applio`: 2 epocas, batch 2, 40 kHz, CPU, ~3 min; G_ 437,8 MB + D_ 857,1 MB, pesos 55,2 MB por guardado, indice creado). Vitest de la pantalla Entrenamiento (resumen y confirmacion, motivo si falta extraccion, continuar, resultado) y de la validacion IPC.
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -58,7 +84,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13) y extract (Paso 14) integrados. Train, index e infer aun sin integrar en la app. Piper pendiente.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer aun sin integrar. Piper pendiente.
+- Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
 - Motores de voz pendientes (adaptadores). Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
@@ -92,11 +119,11 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-12-01) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 72 pruebas (incluye Pasos 13 y 14 con Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
+| Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 78 pruebas (incluye Pasos 13, 14 y 15 con Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 43 pruebas (2026-12-01; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 50 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento) |
 | Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35 s (Paso 8) | Servicio arrancado con la carpeta de la usuaria; sin errores; sin procesos residuales |
@@ -117,6 +144,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. Paso 15: entrenamiento (`core.py train`) como trabajo, con progreso leido del log (epoch/total) y resumen previo (minutos, segmentos, CPU, espacio). En CPU medido ~6-9 s por paso de batch 2: avisar de la duracion.
-2. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
-3. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.
+1. [TU PRUEBA] Paso 15: entrenamiento corto (2 epocas) y luego uno real (ver "LEER PRIMERO").
+2. Paso 16: exportar el modelo (`trainings/<run>/model_<e>e_<s>s.pth` + indice) a `models/<id>/` con `model.json` (metadatos reales via `core.py model-information`, SHA-256) y pantalla "Mis modelos".
+3. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
+4. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.

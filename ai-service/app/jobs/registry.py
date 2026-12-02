@@ -7,6 +7,7 @@ from typing import Any
 
 from app.jobs.extract import extract_features_job
 from app.jobs.prepare import prepare_dataset_job
+from app.jobs.train import train_model_job
 from app.jobs.worker import JobContext, JobFailure, JobFunction
 
 
@@ -35,4 +36,5 @@ JOB_TYPES: dict[str, JobType] = {
     "sleep": JobType(function=sleep_job, heavy=True),
     "prepare_dataset": JobType(function=prepare_dataset_job, heavy=True),
     "extract_features": JobType(function=extract_features_job, heavy=True),
+    "train_model": JobType(function=train_model_job, heavy=True),
 }

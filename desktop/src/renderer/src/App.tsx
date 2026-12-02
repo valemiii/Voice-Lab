@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Card, EmptyState, ErrorState } from './components';
 import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
+import { TrainingPanel } from './TrainingPanel';
 
 const sections = [
   {
@@ -348,6 +349,8 @@ export default function App() {
             </>
           ) : activeSection === 'projects' ? (
             <ProjectsPanel />
+          ) : activeSection === 'training' ? (
+            <TrainingPanel />
           ) : activeSection === 'settings' ? (
             <>
               <SettingsPanel />
