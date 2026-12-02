@@ -39,3 +39,5 @@ out/
 coverage/
 playwright-report/
 test-results/
+engines/*/.venv/
+engines/*/*.generated.txt

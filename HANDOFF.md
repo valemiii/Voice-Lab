@@ -1,6 +1,6 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Bloque B / Paso 8 (subir y revisar grabaciones) - probado por la usuaria; Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Bloque C / Paso 9 (Applio instalado aislado, modo CPU). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre
 Fecha: 2026-12-01
 
@@ -38,6 +38,9 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - 2026-12-01 (Claude, servicio real en carpeta temporal): MP3 y WAV reales importados con duracion correcta y avisos de saturacion/volumen alto coherentes; OGG rechazado como formato no admitido; texto renombrado a .wav rechazado; duplicado rechazado con 409.
 - El preload solo envia rutas de archivos realmente arrastrados (`webUtils.getPathForFile`) o elegidos en el dialogo nativo; el proceso principal exige rutas absolutas. Soltar un archivo fuera de la zona no navega la ventana.
 
+- Paso 9 (2026-12-01, ejecutado por Claude en el equipo de la usuaria): `scripts/setup_applio.ps1` clono Applio v3.7.2 (commit `445b0f6`) en `engines/applio/runtime`, instalo Python 3.12 y creo `engines/applio/.venv` con PyTorch 2.11.0+cpu (sin paquetes NVIDIA). `core.py --version` = `Applio v3.7.2`; `core.py --help` y el `--help` de preprocess, extract, train, index, infer y model-information estan copiados literalmente en `docs/ENGINE_DECISION.md`. Importan torch, torchaudio, faiss, librosa, onnxruntime y transformers (torch sin CUDA, 6 hilos; onnxruntime con CPUExecutionProvider).
+- Modelos auxiliares (HiFi-GAN 32k/40k/48k, RMVPE, FCPE, Swift, ContentVec; 1,91 GB) descargados con `core.py prerequisites`; los 11 SHA-256 coinciden con los publicados por Hugging Face (`THIRD_PARTY_NOTICES.md`).
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -48,12 +51,14 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Motores de voz pendientes. Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
+- Applio instalado pero aun sin adaptador ni ejecucion real de preprocess/extract/train/infer. Piper pendiente.
+- Motores de voz pendientes (adaptadores). Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
 
 ## Como instalar y ejecutar (comandos exactos)
 
 ```powershell
 py install 3.11
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_applio.ps1 -Prerequisites
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_ai_service.ps1
 Set-Location .\ai-service
 .\.venv\Scripts\python.exe -m pytest
@@ -99,8 +104,9 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Motores y pesos externos (version, URL, licencia)
 
-- No se han instalado motores ni descargado pesos.
+- Applio v3.7.2 (MIT), commit `445b0f628ad2481415871325b7012d01cc9b52bc`; pesos auxiliares de `huggingface.co/IAHispano/Applio` (MIT declarada) con SHA-256 en `THIRD_PARTY_NOTICES.md`. Detalles en `docs/ENGINE_DECISION.md`.
 
 ## Siguiente paso
 
-1. Bloque C, PASO 9: instalar Applio aislado en `engines/applio/` con su propio venv, commit fijado en `docs/VERSIONS.md`, licencia y SHA-256 de pesos en `THIRD_PARTY_NOTICES.md` [TU PRUEBA].
+1. Bloque C, PASO 10: adaptador `ai-service/app/engines/conversion/applio_adapter.py` (VoiceConversionEngine) que llama a `core.py infer` como subproceso con los argumentos de `docs/ENGINE_DECISION.md`. Necesita un modelo de prueba: la guia recomienda esperar al Bloque D y usar uno entrenado con la voz de la usuaria. La usuaria pidio priorizar el entrenamiento.
+2. Arreglar la busqueda en la barra de Escuchar (ver pendientes).

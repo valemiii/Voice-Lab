@@ -5,6 +5,7 @@ Los cambios importantes del proyecto se registran aqui.
 ## Sin publicar
 
 ### Agregado
+- Paso 9: `scripts/setup_applio.ps1` instala Applio v3.7.2 (commit fijado) en `engines/applio/runtime` con su propio venv Python 3.12 en modo CPU y, con `-Prerequisites`, descarga sus modelos auxiliares. `docs/ENGINE_DECISION.md` con la ayuda real de `core.py`.
 - Paso 8: pantalla "Mis proyectos de voz" para crear proyectos y datasets, arrastrar o elegir grabaciones WAV/MP3/FLAC/M4A, escucharlas, quitarlas y ver el resumen (minutos, aceptados, con avisos, excluidos) con consejos de grabación.
 - `POST /v1/audio/analyze` y análisis con FFmpeg (`volumedetect` + `silencedetect`): avisos de saturación, volumen muy bajo o muy alto, silencio excesivo, sin sonido, frecuencia de muestreo baja y grabación muy corta.
 - `GET/POST /v1/datasets/{id}/files` y `DELETE /v1/datasets/{id}/files/{file_id}`: copia a `datasets/<id>/originals`, rechazo de duplicados por SHA-256 y de archivos inválidos sin copiarlos; quitar borra solo la copia interna.

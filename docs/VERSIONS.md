@@ -32,8 +32,10 @@ y cmdlets CIM incluidos en Windows; la version observada se registro en
 | Uvicorn | 0.41.0 | Fijado en `ai-service/requirements.txt`; instalado y probado |
 | HTTPX | 0.28.1 | Fijado en `ai-service/requirements-dev.txt` para pruebas |
 | Pytest | 8.4.2 | Fijado en `ai-service/requirements-dev.txt`; 10 pruebas aprobadas |
-| Python (Applio) | La version requerida por el commit fijado; venv separado | Pendiente |
-| Applio | Commit o release concreto | Pendiente |
+| Python (Applio) | 3.12 (`py install 3.12`), venv `engines/applio/.venv` | Instalado (Paso 9) |
+| Applio | v3.7.2, commit `445b0f628ad2481415871325b7012d01cc9b52bc` | Instalado con `scripts/setup_applio.ps1`; `core.py --help` probado |
+| PyTorch / torchaudio (Applio) | 2.11.0+cpu / 2.11.0+cpu | Instalados en modo CPU; resto de dependencias segun `requirements-engine.txt` del commit fijado |
+| onnxruntime (Applio) | 1.22.0 CPU (sustituye a `onnxruntime-gpu`) | Instalado |
 | Piper | Version concreta y voces es_ES / es_MX concretas | Pendiente |
 | FFmpeg | 9.1-full_build-www.gyan.dev; ffprobe 9.1-full_build-www.gyan.dev | Detectado en el equipo; no fijado como dependencia del proyecto |
 | pytest | Herramienta de pruebas Python | Pendiente |
