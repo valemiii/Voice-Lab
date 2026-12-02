@@ -2,30 +2,7 @@
 
 Ultimo bloque/paso implementado: Paso 14 (extraccion de caracteristicas con Applio) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`
-Fecha: 2026-12-01
-
----
-
-## >>> LEER PRIMERO: PAUSA (2026-12-01) - prueba pendiente del Paso 14 <<<
-
-**Para quien continue:** la usuaria pidio pausar aqui. Todo esta guardado en git (rama
-`feature/bloque-b`). No hay trabajos en curso: su preparacion existe pero aun no lanzo la
-extraccion. Cuando diga "continuemos" o "sigue", NO empieces el Paso 15: primero guiala en
-esta prueba, en espanol y con pasos cortos:
-
-1. Si la app esta abierta, cerrarla (Ctrl + C en la ventana de PowerShell donde corre).
-2. Abrirla: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`
-   (al arrancar aplica la migracion `0003`).
-3. "Mis proyectos de voz" -> su dataset -> seccion "Preparar para entrenar".
-4. En "Extraer caracteristicas" dejar RMVPE y pulsar el boton. Esperar (CPU, varios minutos).
-5. Debe terminar con "Caracteristicas listas para N de 79 segmentos". Si falla, pedir el
-   mensaje del trabajo y revisar el log en `C:\Users\Lenovo\Documents\prueba\logs\jobs\`.
-
-Al confirmarla: anotarla en "Que funciona", quitar esta seccion, commit y empezar el Paso 15
-(entrenamiento). Recordarle que solo tiene ~3 min de voz y conviene grabar hasta 10 min o mas.
-
-Contexto: los Pasos 10-12 (conversion y AMD) se saltaron porque la usuaria prioriza entrenar;
-siguen pendientes, igual que arreglar la busqueda en la barra de Escuchar.
+Fecha: 2026-12-02
 
 ---
 
@@ -69,6 +46,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - [TU PRUEBA] Paso 13 (2026-12-01): la usuaria preparo su dataset en la app: 1 grabacion (`muestra ashley.wav`) -> 79 segmentos, 180,9 s de voz (comprobado leyendo su `manifest.json`).
 - Paso 14 (2026-12-01): pytest con Applio simulado (parametros registrados, no repetir con mismos segmentos y parametros, repetir con otro metodo, segmentos alterados -> fallo, Applio sin salida -> fallo, 409 sin preparacion, 422 metodo invalido) y **con Applio real** (`test_extract_with_real_applio`: caracteristicas para todos los segmentos, `filelist.txt` y `config.json`). Vitest del bloque de extraccion y de la validacion IPC.
+- [TU PRUEBA] Paso 14 (2026-12-02): la usuaria reinicio la app y extrajo caracteristicas (RMVPE) de su preparacion: trabajo "Completado"; el log muestra 79/79 segmentos (extraccion en ~70 s en CPU) y se genero `filelist.txt`.
 
 ## Que esta simulado o pendiente
 
@@ -139,7 +117,6 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. [TU PRUEBA] Paso 14: reiniciar la app (para aplicar la migracion 0003), y en "Preparar para entrenar" pulsar "Extraer caracteristicas" sobre su preparacion de 79 segmentos.
-2. Paso 15: entrenamiento (`core.py train`) como trabajo, con progreso leido del log (epoch/total) y resumen previo (minutos, segmentos, CPU, espacio). En CPU medido ~6-9 s por paso de batch 2: avisar de la duracion.
-3. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
-4. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.
+1. Paso 15: entrenamiento (`core.py train`) como trabajo, con progreso leido del log (epoch/total) y resumen previo (minutos, segmentos, CPU, espacio). En CPU medido ~6-9 s por paso de batch 2: avisar de la duracion.
+2. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
+3. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.
