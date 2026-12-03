@@ -1,24 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 12 (aceleracion: GPU gfx90c sin via oficial, se sigue en CPU; prueba de la usuaria pendiente). Pasos 10, 11 y 16 aprobados. Despues: etiqueta bloque-C y Paso 17 - Bloque D adelantado a peticion de la usuaria. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 12 (aceleracion: GPU gfx90c sin via oficial, se sigue en CPU; prueba de la usuaria aprobada). Bloque C cerrado (etiqueta `bloque-C`). Siguiente: Paso 17 (prueba de extremo a extremo) - Bloque D adelantado a peticion de la usuaria. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-03
-
----
-
-## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 12, 2026-12-03) <<<
-
-Paso 12 hecho y con commit. Guiala asi:
-
-1. Cerrar Voice Lab si esta abierta; PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`.
-2. **Configuracion** -> tarjeta **Aceleracion**: debe ver su Ryzen 5 5500U (12 hilos, ~13,8 GB de RAM),
-   la grafica "AMD Radeon(TM) Graphics (gfx90c)", CPU **Disponible** y marcada, GPU AMD y DirectML
-   **No admitido** (con el motivo) y sin poder elegirlas.
-3. Pulsar **Ejecutar diagnostico** y esperar ~1 min a que termine.
-4. Debe salir "CPU (procesador): 10 s de audio en ~55 s". Claude midio 56,5 s el 2026-12-03 con su modelo.
-5. Pegar o contar el resultado; anotarlo aqui y en docs/HARDWARE_REPORT.md.
-
-Si sale bien: anotarlo, quitar esta seccion, etiqueta git `bloque-C` y pasar al Paso 17.
 
 ---
 
@@ -77,6 +61,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - [TU PRUEBA] Pasos 10 y 11 (2026-12-03): la usuaria abrio la app (migracion 0006 aplicada) y convirtio 4 audios MP3 externos (1,9 s a 12 s) con "Ashley v1" desde "Convertir audio": todos "Completado" en CPU, resultado WAV 40 kHz, 24-42 s por conversion (12 s de audio en 42 s); una repetida con intensidad del indice 0,75. Escucho original y resultado, abrio la carpeta del resultado y confirmo que funciona.
 
 - Paso 12 (2026-12-03): investigacion en el codigo de Applio 3.7.2 (solo ROCm y ZLUDA; sin DirectML) y en fuentes de AMD: la GPU de la usuaria (1002:164C, gfx90c) no tiene via oficial en Windows -> CPU. pytest (GPU por id PCI, Windows 11, ningun backend GPU sin validar, /v1/compute, eleccion rechazada 409/422, diagnostico con medicion, fallo -> "failed" y no elegible, sin modelo) y Vitest de la tarjeta "Aceleracion". Diagnostico real de Claude con Applio y una copia de "Ashley v1": 10 s en 56,5 s en CPU.
+
+- [TU PRUEBA] Paso 12 (2026-12-03): la usuaria vio la tarjeta Aceleracion (CPU disponible; GPU AMD gfx90c y DirectML no admitidas) y ejecuto el diagnostico en la app: 10 s de audio convertidos en 39,9 s en CPU (25,7 s de Applio; 3,99 s por segundo de audio) con "Ashley v1".
 
 ## Que esta simulado o pendiente
 
