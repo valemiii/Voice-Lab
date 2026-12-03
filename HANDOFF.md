@@ -1,8 +1,21 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 12 (aceleracion: GPU gfx90c sin via oficial, se sigue en CPU; prueba de la usuaria aprobada). Bloque C cerrado (etiqueta `bloque-C`). Siguiente: Paso 17 (prueba de extremo a extremo) - Bloque D adelantado a peticion de la usuaria. Bloque B cerrado (etiqueta `bloque-B`)
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
+Ultimo bloque/paso implementado: Paso 17 en curso (pruebas automaticas de extremo a extremo hechas; falta la prueba obligatoria de la usuaria). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
 Fecha: 2026-12-03
+
+---
+
+## >>> LEER PRIMERO: Paso 17, prueba obligatoria de la usuaria (2026-12-03) <<<
+
+- Hecho por Claude: `tests/integration/` (3 pruebas con el servicio real y Applio simulado, aprobadas)
+  y `docs/INTEGRATION_REPORT.md` con la tabla de 15 puntos que la usuaria debe completar.
+- La usuaria esta entrenando un modelo nuevo (otra voz; se le recordo que necesita permiso) por
+  ratos de ~1 h con «Guardar cada» = 1. Sus pasos 2-7 del informe salen de ese recorrido.
+- Pendiente: que termine/exporte, guiarla por los puntos 8-15 del informe (uno a uno) y anotar
+  los resultados reales. No lanzar pruebas con Applio real (`VOICELAB_E2E_REAL=1`) mientras entrena.
+- Al aprobar: conclusion en el informe, quitar esta seccion, etiqueta `bloque-D`. Si algo falla,
+  NO pasar al Bloque E.
 
 ---
 
@@ -110,6 +123,8 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Prueba | Comando | Resultado |
 |---|---|---|
 | Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 95 pruebas: 90 sin Applio real tras el Paso 10 y la de conversion con Applio real (5 min 28 s); las 4 reales de los Pasos 13-16 pasaron antes del Paso 10 (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
+| Pruebas API (2026-12-03) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 96 pruebas (incluye Paso 12) |
+| Extremo a extremo (2026-12-03) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` | Aprobadas; 3 pruebas con el servicio real y Applio simulado (41 s) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |

@@ -23,6 +23,9 @@ FAKE_CORE = textwrap.dedent(
     command = args[0]
     opts = dict(zip(args[1::2], args[2::2]))
     print("argumentos", " ".join(args), flush=True)
+    if os.environ.get("FAKE_APPLIO_PIDFILE"):
+        # Para comprobar que no quedan procesos de Applio tras cancelar o matar el servicio.
+        open(os.environ["FAKE_APPLIO_PIDFILE"], "a").write(f"{os.getpid()} ")
     if os.environ.get("FAKE_APPLIO_SLEEP"):
         time.sleep(float(os.environ["FAKE_APPLIO_SLEEP"]))
     if command == "model-information":
