@@ -1,8 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria aprobada. Paso 16 aprobado. Siguiente: Paso 12 (aceleracion AMD) y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria aprobada. Paso 16 aprobado. Siguiente: Paso 12 (aceleracion AMD) y luego 17 - Bloque D adelantado a peticion de la usuaria; Paso 12 pendiente. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
-Fecha: 2026-12-02
+Fecha: 2026-12-03
 
 ---
 
