@@ -66,6 +66,18 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     verify: (id) => ipcRenderer.invoke('models:verify', id),
     remove: (id) => ipcRenderer.invoke('models:delete', id),
   }),
+  conversions: Object.freeze({
+    capabilities: () => ipcRenderer.invoke('conversions:capabilities'),
+    chooseAudio: () => ipcRenderer.invoke('conversions:choose-audio'),
+    // Solo un File real del arrastre tiene ruta; un File creado en la página devuelve ''.
+    droppedPath: (file) => webUtils.getPathForFile(file),
+    start: (input) => ipcRenderer.invoke('conversions:start', input),
+    list: () => ipcRenderer.invoke('conversions:list'),
+    get: (id) => ipcRenderer.invoke('conversions:get', id),
+    fileUrl: (id, which) =>
+      `voicelab-media://conversion/${encodeURIComponent(id)}/${which === 'output' ? 'output' : 'input'}`,
+    showResult: (id) => ipcRenderer.invoke('conversions:show-result', id),
+  }),
 } satisfies VoiceLabApi);
 
 contextBridge.exposeInMainWorld('voiceLab', voiceLabApi);

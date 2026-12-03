@@ -86,6 +86,12 @@ def test_convert_external_audio(client, ready_model, tmp_path, isolated_data_dir
         assert expected in log
     assert [c["id"] for c in client.get("/v1/conversions").json()] == [conversion["id"]]
 
+    # Ubicaciones para escuchar y abrir la carpeta.
+    base = f"/v1/conversions/{conversion['id']}/files"
+    assert client.get(f"{base}/input").json()["path"] == str(copies[0])
+    assert client.get(f"{base}/output").json()["path"] == str(folder / "Mi canción demo - Mi voz.wav")
+    assert client.get(f"{base}/otro").status_code == 422
+
 
 def test_deleting_the_model_keeps_the_history(client, ready_model, tmp_path):
     source = make(tmp_path / "voz.wav", "sine=duration=1")
@@ -103,6 +109,7 @@ def test_conversion_failures_leave_no_output(client, ready_model, tmp_path, isol
     job, conversion = wait_conversion(client, convert(client, ready_model["id"], source))
     assert job["status"] == "failed" and job["error_code"] == "convert_failed"
     assert conversion["output_path"] is None and conversion["result"] is None
+    assert client.get(f"/v1/conversions/{conversion['id']}/files/output").status_code == 404
     assert not (isolated_data_dir / "outputs" / conversion["id"]).exists()
     monkeypatch.delenv("FAKE_APPLIO_INFER_FAIL")
 

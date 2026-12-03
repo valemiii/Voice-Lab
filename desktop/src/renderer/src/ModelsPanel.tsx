@@ -149,7 +149,7 @@ export function ModelsPanel() {
           </div>
           <p className="prepare-hint">
             «Comprobar» verifica que los archivos no cambiaron y que Applio puede leer el modelo.
-            Para escucharlo con tu voz hará falta «Convertir audio», que todavía no está listo.
+            Para escucharlo, usa la sección «Convertir audio».
           </p>
         </Card>
       ))}

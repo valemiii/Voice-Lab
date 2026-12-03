@@ -8,7 +8,7 @@ import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -930,3 +930,20 @@ def list_conversions(request: Request, session: DbSession) -> list[ConversionRea
 @router.get("/conversions/{conversion_id}", response_model=ConversionRead)
 def get_conversion(conversion_id: UUID, request: Request, session: DbSession) -> ConversionRead:
     return _conversion_read(request, session, _get_or_404(session, Conversion, conversion_id, "Conversión"))
+
+
+@router.get("/conversions/{conversion_id}/files/{which}")
+def conversion_file_location(
+    conversion_id: UUID, which: Literal["input", "output"], request: Request, session: DbSession
+) -> dict[str, str]:
+    """Ruta absoluta de la copia de entrada o del resultado (para escucharlos y abrir su carpeta)."""
+    conversion = _get_or_404(session, Conversion, conversion_id, "Conversión")
+    if which == "output":
+        _conversion_read(request, session, conversion)  # copia el resultado a la tabla si ya terminó
+        if conversion.output_path is None:
+            raise HTTPException(status_code=404, detail="La conversión todavía no tiene resultado.")
+    relative_path = conversion.input_path if which == "input" else conversion.output_path
+    path = from_relative(request.app.state.settings, relative_path)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="El archivo ya no está en la carpeta de datos.")
+    return {"path": str(path)}

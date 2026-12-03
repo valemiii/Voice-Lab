@@ -2,6 +2,7 @@ import { posix, win32 } from 'node:path';
 import type {
   ApiFieldError,
   ApiResult,
+  ConversionInput,
   DatasetInput,
   ExtractInput,
   ModelExportInput,
@@ -134,6 +135,37 @@ export function toTrainingInput(value: unknown): TrainingInput {
 export function toModelExportInput(value: unknown): ModelExportInput {
   const input = requireObject(value);
   return { name: optionalString(input.name, 'name') ?? '' };
+}
+
+function requireNumber(value: unknown, min: number, max: number, field: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    throw new InvalidIpcArgument(`${field} inválido`);
+  }
+  return value;
+}
+
+/** Parámetros de conversión: rangos del `core.py infer --help` de Applio 3.7.2. */
+export function toConversionInput(value: unknown): ConversionInput {
+  const input = requireObject(value);
+  const source = input.source_path;
+  if (typeof source !== 'string' || !(win32.isAbsolute(source) || posix.isAbsolute(source))) {
+    throw new InvalidIpcArgument('La ruta del audio debe ser absoluta');
+  }
+  if (!isAudioPath(source)) {
+    throw new InvalidIpcArgument('Formato no admitido. Usa WAV, MP3, FLAC o M4A.');
+  }
+  if (!F0_METHODS.includes(input.f0_method as ConversionInput['f0_method'])) {
+    throw new InvalidIpcArgument('Método de tono inválido');
+  }
+  return {
+    model_id: requireId(input.model_id),
+    source_path: source,
+    pitch: requireInteger(input.pitch, -24, 24, 'Tono'),
+    f0_method: input.f0_method as ConversionInput['f0_method'],
+    index_rate: requireNumber(input.index_rate, 0, 1, 'Intensidad del índice'),
+    protect: requireNumber(input.protect, 0, 0.5, 'Protección de consonantes'),
+    volume_envelope: requireNumber(input.volume_envelope, 0, 1, 'Envolvente de volumen'),
+  };
 }
 
 /** Consulta del resumen previo: solo enteros en rango (van en la URL). */

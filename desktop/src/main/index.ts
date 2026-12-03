@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -7,6 +7,8 @@ import { pathToFileURL } from 'node:url';
 import type {
   AiServiceStatus,
   ApiResult,
+  Conversion,
+  ConversionCapabilities,
   Dataset,
   DatasetFile,
   Experiment,
@@ -26,6 +28,7 @@ import {
   requireId,
   requireSeconds,
   toAbsolutePaths,
+  toConversionInput,
   toDatasetInput,
   toExtractInput,
   toModelExportInput,
@@ -141,17 +144,28 @@ function isInsideDir(child: string, parent: string): boolean {
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
-/** voicelab-media://dataset-file/<datasetId>/<fileId> -> copia interna del archivo. */
+/** Ruta del archivo que pide una URL voicelab-media, preguntando al servicio (que valida ids). */
+function mediaLocation(url: URL): string | null {
+  const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  if (url.hostname === 'dataset-file' && parts.length === 2) {
+    return `/v1/datasets/${requireId(parts[0])}/files/${requireId(parts[1])}/location`;
+  }
+  if (url.hostname === 'conversion' && parts.length === 2) {
+    if (parts[1] !== 'input' && parts[1] !== 'output') return null;
+    return `/v1/conversions/${requireId(parts[0])}/files/${parts[1]}`;
+  }
+  return null;
+}
+
+/**
+ * voicelab-media://dataset-file/<datasetId>/<fileId> -> copia interna de una grabación.
+ * voicelab-media://conversion/<id>/input|output -> copia de entrada o resultado de una conversión.
+ */
 async function serveMedia(request: Request): Promise<Response> {
   try {
-    const url = new URL(request.url);
-    const [datasetId, fileId] = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-    if (url.hostname !== 'dataset-file') return new Response(null, { status: 404 });
-    const location = await callService<{ path: string }>(
-      serviceConnection,
-      'GET',
-      `/v1/datasets/${requireId(datasetId)}/files/${requireId(fileId)}/location`,
-    );
+    const servicePath = mediaLocation(new URL(request.url));
+    if (!servicePath) return new Response(null, { status: 404 });
+    const location = await callService<{ path: string }>(serviceConnection, 'GET', servicePath);
     if (!location.ok) return new Response(null, { status: location.status });
     // Defensa extra: solo se sirven archivos dentro de la carpeta de datos actual.
     if (!isInsideDir(location.data.path, userDataDir())) return new Response(null, { status: 403 });
@@ -556,6 +570,52 @@ ipcMain.handle('models:verify', (_event, id: unknown) =>
 );
 ipcMain.handle('models:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/models/${requireId(id)}`)),
+);
+ipcMain.handle('conversions:capabilities', () =>
+  guardIpc(() =>
+    callService<ConversionCapabilities>(serviceConnection, 'GET', '/v1/conversion/capabilities'),
+  ),
+);
+ipcMain.handle('conversions:choose-audio', async (event): Promise<string | null> => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const options: Electron.OpenDialogOptions = {
+    title: 'Elegir el audio que quieres convertir',
+    properties: ['openFile'],
+    filters: [{ name: 'Audio', extensions: ['wav', 'mp3', 'flac', 'm4a'] }],
+  };
+  const choice = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  const [selected] = choice.filePaths;
+  return choice.canceled || !selected ? null : selected;
+});
+ipcMain.handle('conversions:start', (_event, input: unknown) =>
+  guardIpc(() =>
+    callService<Conversion>(serviceConnection, 'POST', '/v1/conversions', toConversionInput(input)),
+  ),
+);
+ipcMain.handle('conversions:list', () =>
+  guardIpc(() => callService<Conversion[]>(serviceConnection, 'GET', '/v1/conversions')),
+);
+ipcMain.handle('conversions:get', (_event, id: unknown) =>
+  guardIpc(() =>
+    callService<Conversion>(serviceConnection, 'GET', `/v1/conversions/${requireId(id)}`),
+  ),
+);
+ipcMain.handle('conversions:show-result', (_event, id: unknown) =>
+  guardIpc(async (): Promise<ApiResult<null>> => {
+    const location = await callService<{ path: string }>(
+      serviceConnection,
+      'GET',
+      `/v1/conversions/${requireId(id)}/files/output`,
+    );
+    if (!location.ok) return location;
+    if (!isInsideDir(location.data.path, userDataDir())) {
+      return { ok: false, status: 403, message: 'El resultado está fuera de la carpeta de datos.' };
+    }
+    shell.showItemInFolder(location.data.path);
+    return { ok: true, data: null };
+  }),
 );
 ipcMain.handle('datasets:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/datasets/${requireId(id)}`)),

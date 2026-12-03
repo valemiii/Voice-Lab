@@ -6,6 +6,7 @@ import {
   requireId,
   requireSeconds,
   toAbsolutePaths,
+  toConversionInput,
   isAudioPath,
   toDatasetInput,
   toExtractInput,
@@ -22,6 +23,41 @@ const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validación de argumentos IPC', () => {
+  it('valida los parámetros de conversión (rangos del --help de Applio)', () => {
+    const good = {
+      model_id: ID,
+      source_path: 'C:/Audios/voz.m4a',
+      pitch: -12,
+      f0_method: 'fcpe',
+      index_rate: 0.5,
+      protect: 0.33,
+      volume_envelope: 1,
+      otro: 'se ignora',
+    };
+    expect(toConversionInput(good)).toEqual({
+      model_id: ID,
+      source_path: 'C:/Audios/voz.m4a',
+      pitch: -12,
+      f0_method: 'fcpe',
+      index_rate: 0.5,
+      protect: 0.33,
+      volume_envelope: 1,
+    });
+    for (const bad of [
+      { source_path: 'voz.wav' },
+      { source_path: 'C:/Audios/voz.ogg' },
+      { model_id: 'x' },
+      { pitch: 25 },
+      { pitch: 1.5 },
+      { f0_method: 'hybrid[crepe+rmvpe]' },
+      { index_rate: 1.1 },
+      { protect: 0.6 },
+      { volume_envelope: Number.NaN },
+    ]) {
+      expect(() => toConversionInput({ ...good, ...bad })).toThrow(InvalidIpcArgument);
+    }
+  });
+
   it('valida la extracción de características', () => {
     expect(toExtractInput({ f0_method: 'rmvpe', otro: 1 })).toEqual({ f0_method: 'rmvpe' });
     expect(() => toExtractInput({ f0_method: 'harvest' })).toThrow(InvalidIpcArgument);

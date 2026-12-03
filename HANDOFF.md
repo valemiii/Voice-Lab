@@ -1,19 +1,28 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 10 (conversion con Applio en el servicio; prueba de la usuaria pendiente, se hara con la pantalla del Paso 11). Paso 16 aprobado. Despues: Pasos 11-12 y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria pendiente. Paso 16 aprobado. Despues: Paso 12 y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-02
 
 ---
 
-## >>> LEER PRIMERO: prueba del Paso 10 pendiente (2026-12-02) <<<
+## >>> LEER PRIMERO: prueba pendiente de la usuaria (Pasos 10 y 11 juntos, 2026-12-02) <<<
 
-El Paso 10 (convertir audio) esta hecho en el servicio y probado con Applio real, pero aun no hay
-pantalla: la usuaria no puede probarlo sin consola. Propuesta hecha a la usuaria: hacer el Paso 11
-(pantalla "Convertir audio") y probar ambos juntos en la app: elegir un audio corto, su modelo
-"Ashley v1", Convertir, escuchar el resultado, abrirlo fuera de la app y comprobar que el original
-sigue igual. Si prefiere probar el Paso 10 antes, hay que hacerlo con ella paso a paso.
-Al abrir la app con este codigo se aplica la migracion 0006 (hay que reiniciar la app).
+Pasos 10 (conversion en el servicio) y 11 (pantalla "Convertir audio") hechos y con commit. La
+usuaria acepto probarlos juntos en la app. Guiala asi:
+
+1. Cerrar Voice Lab si esta abierta (al abrirla se aplica la migracion 0006).
+2. PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`.
+3. Seccion **Convertir audio** -> **Elegir audio...** (o arrastrar) un audio corto de voz, 10-30 s,
+   propio o con permiso. Modelo **Ashley v1**, ajustes por defecto. Pulsar **Convertir**.
+4. Esperar a "Completado" (CPU; puede tardar unos minutos). La app debe seguir respondiendo.
+5. En "Conversiones recientes": escuchar **Original** y **Resultado**.
+6. **Abrir carpeta del resultado** -> abrir el `.wav` con el reproductor de Windows (fuera de la app).
+7. Comprobar que su archivo original sigue en su sitio y suena igual.
+
+Aviso: su modelo tiene solo 2 epocas y 3 min de voz; es normal que suene robotico o poco parecido.
+Saltar en la barra del reproductor puede fallar (fallo conocido de Range en `serveMedia`).
+Si sale bien: anotarlo en "Que funciona de verdad", quitar esta seccion y seguir con el Paso 12.
 
 ---
 
@@ -67,6 +76,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - Paso 10 (2026-12-02): pytest con Applio simulado (conversion completa con parametros y argumentos registrados, original intacto, copia en `inputs/`, resultado y `conversion.json`, fallos de Applio, Applio sin salida, indice alterado, cancelar, validaciones 404/409/422, borrar el modelo conserva el historial, deteccion de dispositivo) y **con Applio real** (`test_convert_with_real_applio`: modelo de 1 epoca, M4A de 3 s convertido a WAV de 40 kHz en CPU, original intacto).
 
+- Paso 11 (2026-12-02): Vitest de la pantalla "Convertir audio" (solo modelos Listos, elegir y arrastrar audio, formato no admitido, parametros enviados, campo de tono que admite negativos, conversion en curso bloquea otra, reproductores de original y resultado, abrir carpeta, errores) y de la validacion IPC de rangos. pytest de la ruta de ubicacion de archivos. Sin probar aun con Electron real (la app de la usuaria estaba abierta).
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -77,7 +88,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Paso 10, solo en el servicio; sin pantalla hasta el Paso 11) integrados. Piper pendiente.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Pasos 10-11, con pantalla) integrados. Piper pendiente.
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
@@ -116,7 +127,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 58 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento, Mis modelos) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 65 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento, Mis modelos, Convertir audio) |
 | Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35 s (Paso 8) | Servicio arrancado con la carpeta de la usuaria; sin errores; sin procesos residuales |

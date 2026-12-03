@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Button, Card, EmptyState, ErrorState } from './components';
 import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
+import { ConversionPanel } from './ConversionPanel';
 import { ModelsPanel } from './ModelsPanel';
 import { TrainingPanel } from './TrainingPanel';
 
@@ -354,6 +355,8 @@ export default function App() {
             <TrainingPanel />
           ) : activeSection === 'models' ? (
             <ModelsPanel />
+          ) : activeSection === 'convert' ? (
+            <ConversionPanel />
           ) : activeSection === 'settings' ? (
             <>
               <SettingsPanel />

@@ -230,6 +230,67 @@ export interface VoiceModel {
   metadata: ModelMetadata | null;
 }
 
+/** Parámetros de conversión que admite Applio (rangos del `core.py infer --help`). */
+export interface ConversionParams {
+  pitch: number;
+  f0_method: F0Method;
+  index_rate: number;
+  protect: number;
+  volume_envelope: number;
+}
+
+export interface ConversionInput extends ConversionParams {
+  model_id: string;
+  /** Ruta absoluta del audio elegido o arrastrado. */
+  source_path: string;
+}
+
+interface NumberRange {
+  min: number;
+  max: number;
+  default: number;
+}
+
+export interface ConversionCapabilities {
+  engine: string;
+  engine_version: string;
+  /** 'cpu' o 'unknown' (nunca se supone GPU sin comprobarlo). */
+  device: string;
+  device_detail: string;
+  output_format: string;
+  parameters: {
+    pitch: NumberRange;
+    f0_method: { choices: F0Method[]; default: F0Method };
+    index_rate: NumberRange;
+    protect: NumberRange;
+    volume_envelope: NumberRange;
+  };
+}
+
+/** Contenido de outputs/<id>/conversion.json. */
+export interface ConversionResult {
+  device: string;
+  engine_version: string;
+  output: { file: string; duration_seconds: number | null; sample_rate: number | null };
+  input: { original_name: string; duration_seconds: number | null };
+  engine_seconds: number | null;
+  total_seconds: number;
+}
+
+export interface Conversion {
+  id: string;
+  model_id: string | null;
+  model_name: string | null;
+  original_name: string | null;
+  parameters: ConversionParams;
+  job: Job;
+  created_at: string;
+  output_path: string | null;
+  duration_seconds: number | null;
+  device: string | null;
+  result: ConversionResult | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -302,5 +363,19 @@ export interface VoiceLabApi {
     /** Comprueba SHA-256 y que Applio lea el modelo (trabajo de la cola). */
     verify: (id: string) => Promise<ApiResult<VoiceModel>>;
     remove: (id: string) => Promise<ApiResult<null>>;
+  };
+  conversions: {
+    capabilities: () => Promise<ApiResult<ConversionCapabilities>>;
+    /** Abre el selector de audio; devuelve la ruta elegida o null si la usuaria cancela. */
+    chooseAudio: () => Promise<string | null>;
+    /** Ruta de un archivo arrastrado a la ventana ('' si no es un archivo real). */
+    droppedPath: (file: File) => string;
+    start: (input: ConversionInput) => Promise<ApiResult<Conversion>>;
+    list: () => Promise<ApiResult<Conversion[]>>;
+    get: (id: string) => Promise<ApiResult<Conversion>>;
+    /** URL reproducible de la copia de entrada o del resultado (protocolo voicelab-media). */
+    fileUrl: (id: string, which: 'input' | 'output') => string;
+    /** Abre la carpeta del resultado en el Explorador. */
+    showResult: (id: string) => Promise<ApiResult<null>>;
   };
 }
