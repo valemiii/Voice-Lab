@@ -291,6 +291,55 @@ export interface Conversion {
   result: ConversionResult | null;
 }
 
+export interface GpuInfo {
+  name: string;
+  vendor: string;
+  driver: string | null;
+  reported_memory_bytes: number | null;
+  pci_id: string | null;
+  architecture: string | null;
+}
+
+export interface ComputeBackendStatus {
+  id: string;
+  label: string;
+  /** failed = falló en el último diagnóstico. */
+  state: 'available' | 'unsupported' | 'failed';
+  detail: string;
+}
+
+export interface ComputeMeasurement {
+  backend: string;
+  ok: boolean;
+  seconds: number | null;
+  audio_seconds?: number;
+  seconds_per_audio_second?: number;
+  error: string | null;
+}
+
+/** Contenido de <datos>/hardware_report.json. */
+export interface HardwareReport {
+  created_at: string;
+  measurements: ComputeMeasurement[];
+  model: { id: string; name: string | null } | null;
+  note: string | null;
+}
+
+export interface ComputeInfo {
+  hardware: {
+    os: string;
+    cpu: string;
+    logical_cpus: number | null;
+    ram_bytes: number | null;
+    gpus: GpuInfo[];
+    applio_torch: string;
+  };
+  backends: ComputeBackendStatus[];
+  selected: string;
+  report: HardwareReport | null;
+  diagnostics_job: Job | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -363,6 +412,13 @@ export interface VoiceLabApi {
     /** Comprueba SHA-256 y que Applio lea el modelo (trabajo de la cola). */
     verify: (id: string) => Promise<ApiResult<VoiceModel>>;
     remove: (id: string) => Promise<ApiResult<null>>;
+  };
+  compute: {
+    info: () => Promise<ApiResult<ComputeInfo>>;
+    /** Elige el backend; el servicio rechaza uno no disponible o que falló. */
+    choose: (backend: string) => Promise<ApiResult<ComputeInfo>>;
+    /** Mide la misma conversión con cada backend disponible (trabajo de la cola). */
+    runDiagnostics: () => Promise<ApiResult<ComputeInfo>>;
   };
   conversions: {
     capabilities: () => Promise<ApiResult<ConversionCapabilities>>;

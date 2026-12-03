@@ -1604,3 +1604,54 @@ a:focus-visible {
 .convert-players audio {
   width: 100%;
 }
+
+/* Aceleración (Paso 12) */
+.compute-backends {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.compute-backends legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.compute-backend {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.compute-backend > span {
+  display: grid;
+  gap: 2px;
+}
+
+.compute-backend small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.compute-backend .model-status {
+  justify-self: start;
+}
+
+.compute-state-available {
+  background: #e7f6ec;
+  color: #1d7a3d;
+}
+
+.compute-state-unsupported {
+  background: #f1f1f5;
+  color: var(--muted);
+}
+
+.compute-state-failed {
+  background: #fdecec;
+  color: #b42318;
+}

@@ -144,6 +144,15 @@ function requireNumber(value: unknown, min: number, max: number, field: string):
   return value;
 }
 
+const BACKEND_PATTERN = /^[a-z_]{1,40}$/;
+
+export function toBackendChoice(value: unknown): { backend: string } {
+  if (typeof value !== 'string' || !BACKEND_PATTERN.test(value)) {
+    throw new InvalidIpcArgument('Backend inválido');
+  }
+  return { backend: value };
+}
+
 /** Parámetros de conversión: rangos del `core.py infer --help` de Applio 3.7.2. */
 export function toConversionInput(value: unknown): ConversionInput {
   const input = requireObject(value);

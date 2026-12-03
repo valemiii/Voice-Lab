@@ -258,3 +258,18 @@ class ConversionRead(BaseModel):
     device: str | None = None
     # Contenido de conversion.json cuando existe.
     result: dict[str, Any] | None = None
+
+
+class ComputeBackendChoice(_Input):
+    backend: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+
+
+class ComputeInfo(BaseModel):
+    """Paso 12: hardware detectado, backends (available/unsupported/failed + motivo) y diagnóstico."""
+
+    hardware: dict[str, Any]
+    backends: list[dict[str, Any]]
+    selected: str
+    # Contenido de <datos>/hardware_report.json (último diagnóstico), si existe.
+    report: dict[str, Any] | None
+    diagnostics_job: JobRead | None

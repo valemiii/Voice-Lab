@@ -6,6 +6,7 @@ import {
   requireId,
   requireSeconds,
   toAbsolutePaths,
+  toBackendChoice,
   toConversionInput,
   isAudioPath,
   toDatasetInput,
@@ -23,6 +24,13 @@ const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validación de argumentos IPC', () => {
+  it('valida la elección de backend', () => {
+    expect(toBackendChoice('amd_gpu')).toEqual({ backend: 'amd_gpu' });
+    for (const bad of ['', 'CPU', '../x', 'a'.repeat(41), 5, null]) {
+      expect(() => toBackendChoice(bad)).toThrow(InvalidIpcArgument);
+    }
+  });
+
   it('valida los parámetros de conversión (rangos del --help de Applio)', () => {
     const good = {
       model_id: ID,

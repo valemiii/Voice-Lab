@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.jobs.convert import convert_audio_job
+from app.jobs.diagnostics import hardware_diagnostics_job
 from app.jobs.export import export_model_job, verify_model_job
 from app.jobs.extract import extract_features_job
 from app.jobs.prepare import prepare_dataset_job
@@ -44,4 +45,6 @@ JOB_TYPES: dict[str, JobType] = {
     "verify_model": JobType(function=verify_model_job, heavy=False),
     # Convertir usa toda la CPU: espera su turno como entrenar.
     "convert_audio": JobType(function=convert_audio_job, heavy=True),
+    # Mide conversiones reales: también ocupa la CPU.
+    "hardware_diagnostics": JobType(function=hardware_diagnostics_job, heavy=True),
 }

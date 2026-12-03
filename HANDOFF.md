@@ -1,14 +1,30 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria aprobada. Paso 16 aprobado. Siguiente: Paso 12 (aceleracion AMD) y luego 17 - Bloque D adelantado a peticion de la usuaria; Paso 12 pendiente. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 12 (aceleracion: GPU gfx90c sin via oficial, se sigue en CPU; prueba de la usuaria pendiente). Pasos 10, 11 y 16 aprobados. Despues: etiqueta bloque-C y Paso 17 - Bloque D adelantado a peticion de la usuaria. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-03
 
 ---
 
+## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 12, 2026-12-03) <<<
+
+Paso 12 hecho y con commit. Guiala asi:
+
+1. Cerrar Voice Lab si esta abierta; PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`.
+2. **Configuracion** -> tarjeta **Aceleracion**: debe ver su Ryzen 5 5500U (12 hilos, ~13,8 GB de RAM),
+   la grafica "AMD Radeon(TM) Graphics (gfx90c)", CPU **Disponible** y marcada, GPU AMD y DirectML
+   **No admitido** (con el motivo) y sin poder elegirlas.
+3. Pulsar **Ejecutar diagnostico** y esperar ~1 min a que termine.
+4. Debe salir "CPU (procesador): 10 s de audio en ~55 s". Claude midio 56,5 s el 2026-12-03 con su modelo.
+5. Pegar o contar el resultado; anotarlo aqui y en docs/HARDWARE_REPORT.md.
+
+Si sale bien: anotarlo, quitar esta seccion, etiqueta git `bloque-C` y pasar al Paso 17.
+
+---
+
 ## Mi equipo
 
-Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeon(TM) Graphics | VRAM: 2.00 GB informados por WMI, pendiente confirmar | Driver AMD: 31.0.21024.2004 | Backend validado: ninguno
+Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeon(TM) Graphics (Vega integrada, gfx90c, id 1002:164C) | VRAM: 2.00 GB informados por WMI | Driver AMD: 31.0.21024.2004 | Backend validado: CPU (GPU sin via oficial en Applio 3.7.2, ver docs/HARDWARE_REPORT.md)
 
 ## Que funciona de verdad (probado)
 
@@ -60,6 +76,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - [TU PRUEBA] Pasos 10 y 11 (2026-12-03): la usuaria abrio la app (migracion 0006 aplicada) y convirtio 4 audios MP3 externos (1,9 s a 12 s) con "Ashley v1" desde "Convertir audio": todos "Completado" en CPU, resultado WAV 40 kHz, 24-42 s por conversion (12 s de audio en 42 s); una repetida con intensidad del indice 0,75. Escucho original y resultado, abrio la carpeta del resultado y confirmo que funciona.
 
+- Paso 12 (2026-12-03): investigacion en el codigo de Applio 3.7.2 (solo ROCm y ZLUDA; sin DirectML) y en fuentes de AMD: la GPU de la usuaria (1002:164C, gfx90c) no tiene via oficial en Windows -> CPU. pytest (GPU por id PCI, Windows 11, ningun backend GPU sin validar, /v1/compute, eleccion rechazada 409/422, diagnostico con medicion, fallo -> "failed" y no elegible, sin modelo) y Vitest de la tarjeta "Aceleracion". Diagnostico real de Claude con Applio y una copia de "Ashley v1": 10 s en 56,5 s en CPU.
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -74,7 +92,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
-- Motores de voz pendientes (adaptadores). Compatibilidad de CPU, DirectML, ROCm y ZLUDA pendiente de evidencia. VRAM no confirmada.
+- Motores de voz pendientes (adaptadores). CPU validada; ROCm, ZLUDA y DirectML no admitidos en esta GPU (docs/HARDWARE_REPORT.md).
 
 ## Como instalar y ejecutar (comandos exactos)
 
@@ -109,7 +127,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 65 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento, Mis modelos, Convertir audio) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 69 pruebas (2026-12-03; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento, Mis modelos, Convertir audio, Aceleracion) |
 | Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35 s (Paso 8) | Servicio arrancado con la carpeta de la usuaria; sin errores; sin procesos residuales |

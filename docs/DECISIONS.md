@@ -37,6 +37,13 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - No repetir: `extraction.json` guarda una huella SHA-256 de (hashes de segmentos + parámetros + commit de Applio). Si coincide y los archivos siguen ahí, la API responde 200 sin crear trabajo.
 - Se ejecuta en CPU (`--gpu` no se pasa; Applio usa CPU por defecto y PyTorch está instalado en versión CPU). `extraction.json` registra `device: cpu`.
 
+## 2026-12-03 - Aceleración AMD (Paso 12)
+
+- `ai-service/app/engines/compute.py`: `ComputeBackend` (CPU, GPU AMD ROCm/ZLUDA, DirectML), `detect_hardware()` (WMI + PyTorch del venv de Applio) y `list_supported_backends()`; `run_diagnostics()` es el trabajo `hardware_diagnostics` (`app/jobs/diagnostics.py`), pesado.
+- Una GPU solo puede estar "available" si el PyTorch de Applio la soporta; hoy está instalado `2.11.0+cpu`. La GPU de la usuaria (gfx90c) se marca "unsupported" con el motivo (ver docs/HARDWARE_REPORT.md). No se instaló ni ROCm ni ZLUDA.
+- Diagnóstico: la misma conversión real (10 s de tono con vibrato generado con FFmpeg, parámetros por defecto, modelo Listo más antiguo) en cada backend disponible; resultado en `<datos>/hardware_report.json`. Un backend que falla queda "failed" y no se puede elegir.
+- El backend elegido se guarda en `app_settings.compute_backend` (por defecto `cpu`); si deja de estar disponible se vuelve a la CPU. Como solo la CPU funciona, convertir y entrenar no cambian.
+
 ## 2026-12-02 - Conversión de voz (Paso 10)
 
 - Adaptador `ApplioConversionEngine` (`ai-service/app/engines/conversion/applio_adapter.py`). Parámetros expuestos: `--pitch` (-24..24), `--f0-method` (rmvpe, fcpe, crepe; los "hybrid" del --help no se ofrecen), `--index-rate` (0..1), `--protect` (0..0,5), `--volume-envelope` (0..1). Valores por defecto los de `core.py` (0, rmvpe, 0,3, 0,33, 1). El embedder es el que registra el modelo en `model.json`. Salida siempre WAV.

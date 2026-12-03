@@ -1,4 +1,4 @@
-﻿# Informe de hardware
+# Informe de hardware
 
 Generado por la usuaria al ejecutar `scripts/diagnose_hardware.ps1`:
 2026-11-27 09:36:02 -05:00
@@ -33,13 +33,22 @@ real de memoria grafica disponible.
 - FFmpeg: 9.1-full_build-www.gyan.dev
 - FFprobe: 9.1-full_build-www.gyan.dev
 
-## Estado de backends
+## Estado de backends (Paso 12, 2026-12-03)
+
+GPU identificada por Voice Lab (WMI, `PNPDeviceID`): `PCI\VEN_1002&DEV_164C` = Radeon Vega integrada
+del Ryzen 5 5500U (Lucienne), arquitectura **gfx90c** (GCN 5). Windows informa 2,00 GB de memoria.
 
 | Backend | Estado | Evidencia |
 |---|---|---|
-| CPU | pendiente de prueba | Sin prueba de calculo ejecutada |
-| DirectML | pendiente de prueba | Sin prueba ejecutada |
-| ROCm | pendiente de prueba | Sin prueba ejecutada |
-| ZLUDA | pendiente de prueba | Sin prueba ejecutada |
+| CPU | **Disponible (referencia)** | Diagnostico real con Applio 3.7.2 y el modelo "Ashley v1": 10 s de audio de prueba convertidos en 56,5 s (47,4 s de Applio), 5,65 s por segundo de audio. Conversiones de la usuaria en la app: 24-42 s para 2-12 s de audio. Entrenamiento: ~4,5 min por epoca (79 segmentos, lote 4) |
+| ROCm (PyTorch de AMD TheRock) | No admitido en esta GPU | Applio 3.7.2 lo contempla (`core.py`, `rvc/lib/zluda.py`), pero en `SUPPORTED_GPUS.md` de TheRock gfx90c solo figura como "Build Passing" en Windows (sin "Sanity Tested" ni "Release Ready") y no se publica PyTorch para gfx90c. No se instala |
+| ZLUDA | No admitido en esta GPU | Applio 3.7.2 trae `assets/zluda/patch-zluda-hip*.bat`; ZLUDA necesita el HIP SDK de AMD, que no incluye gfx90c. Solo hay bibliotecas rocBLAS de terceros sin verificar: no se instalan (regla 6) |
+| DirectML | No admitido | Applio 3.7.2 no lo usa (no aparece en su codigo) |
 
-No se declara compatibilidad hasta contar con evidencia de una prueba real.
+Conclusion: Voice Lab calcula en CPU. No se probo ninguna GPU porque ninguna via de Applio admite
+gfx90c en Windows de forma oficial (la guia pide probar solo la que corresponda a esta GPU).
+El diagnostico se puede repetir desde Configuracion -> Aceleracion; el resultado queda en
+`<carpeta de datos>/hardware_report.json`.
+
+Fuentes (consultadas 2026-12-03): https://github.com/ROCm/TheRock/blob/main/SUPPORTED_GPUS.md,
+https://github.com/ROCm/TheRock/blob/main/RELEASES.md, https://github.com/lshqqytiger/ZLUDA.

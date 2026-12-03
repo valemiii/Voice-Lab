@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import type {
   AiServiceStatus,
   ApiResult,
+  ComputeInfo,
   Conversion,
   ConversionCapabilities,
   Dataset,
@@ -28,6 +29,7 @@ import {
   requireId,
   requireSeconds,
   toAbsolutePaths,
+  toBackendChoice,
   toConversionInput,
   toDatasetInput,
   toExtractInput,
@@ -570,6 +572,22 @@ ipcMain.handle('models:verify', (_event, id: unknown) =>
 );
 ipcMain.handle('models:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/models/${requireId(id)}`)),
+);
+ipcMain.handle('compute:info', () =>
+  guardIpc(() => callService<ComputeInfo>(serviceConnection, 'GET', '/v1/compute')),
+);
+ipcMain.handle('compute:choose', (_event, backend: unknown) =>
+  guardIpc(() =>
+    callService<ComputeInfo>(
+      serviceConnection,
+      'POST',
+      '/v1/compute/backend',
+      toBackendChoice(backend),
+    ),
+  ),
+);
+ipcMain.handle('compute:diagnostics', () =>
+  guardIpc(() => callService<ComputeInfo>(serviceConnection, 'POST', '/v1/compute/diagnostics')),
 );
 ipcMain.handle('conversions:capabilities', () =>
   guardIpc(() =>

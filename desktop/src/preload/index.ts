@@ -66,6 +66,11 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     verify: (id) => ipcRenderer.invoke('models:verify', id),
     remove: (id) => ipcRenderer.invoke('models:delete', id),
   }),
+  compute: Object.freeze({
+    info: () => ipcRenderer.invoke('compute:info'),
+    choose: (backend) => ipcRenderer.invoke('compute:choose', backend),
+    runDiagnostics: () => ipcRenderer.invoke('compute:diagnostics'),
+  }),
   conversions: Object.freeze({
     capabilities: () => ipcRenderer.invoke('conversions:capabilities'),
     chooseAudio: () => ipcRenderer.invoke('conversions:choose-audio'),

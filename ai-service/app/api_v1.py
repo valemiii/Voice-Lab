@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import ctypes
 import json
 import os
 import shutil
-import sys
 from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
@@ -20,12 +18,15 @@ from app.db import get_session
 from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
+from app.engines.compute import BACKENDS, detect_hardware, list_supported_backends, ram_bytes
 from app.engines.conversion.applio_adapter import ApplioConversionEngine
+from app.jobs.diagnostics import REPORT_FILE
 from app.jobs.convert import RESULT_FILE
 from app.jobs.export import INDEX_FILE, METADATA_FILE, MODEL_FILE
 from app.jobs.extract import extraction_is_current, extraction_params, read_json
 from app.jobs.train import estimated_training_bytes, resume_point
 from app.models import (
+    AppSetting,
     Conversion,
     Dataset,
     DatasetFile,
@@ -41,6 +42,8 @@ from app.models import (
 from app.schemas import (
     AudioAnalysisRead,
     CleanupResult,
+    ComputeBackendChoice,
+    ComputeInfo,
     ConversionCreate,
     ConversionRead,
     DatasetCreate,
@@ -496,34 +499,6 @@ def extract_features(
 # --- entrenamiento (Paso 15) ---------------------------------------------------
 
 
-def _ram_bytes() -> int | None:
-    """Memoria física total; None si no se puede leer."""
-    if sys.platform == "win32":
-
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [
-                ("dwLength", ctypes.c_ulong),
-                ("dwMemoryLoad", ctypes.c_ulong),
-                ("ullTotalPhys", ctypes.c_ulonglong),
-                ("ullAvailPhys", ctypes.c_ulonglong),
-                ("ullTotalPageFile", ctypes.c_ulonglong),
-                ("ullAvailPageFile", ctypes.c_ulonglong),
-                ("ullTotalVirtual", ctypes.c_ulonglong),
-                ("ullAvailVirtual", ctypes.c_ulonglong),
-                ("sullAvailExtendedVirtual", ctypes.c_ulonglong),
-            ]
-
-        memory = MemoryStatus()
-        memory.dwLength = ctypes.sizeof(MemoryStatus)
-        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
-            return int(memory.ullTotalPhys)
-        return None
-    try:
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    except (ValueError, OSError, AttributeError):
-        return None
-
-
 def _suggested_batch_size(ram: int | None) -> int:
     # En CPU el lote vive en la RAM: con 8 GB o menos, lotes pequeños.
     if ram is None or ram <= 8 * 1024**3:
@@ -577,7 +552,7 @@ def _training_plan(
         reason = "Primero hay que extraer las características de esta preparación."
     elif _job_busy(session, experiment.extract_job_id) or _training_busy(session, experiment.id):
         reason = "Ya hay un trabajo en marcha con esta preparación."
-    ram = _ram_bytes()
+    ram = ram_bytes()
     state = resume_point(data_dir, experiment.id)
     totals = manifest.get("totals", {})
     return TrainingPlan(
@@ -947,3 +922,66 @@ def conversion_file_location(
     if not path.is_file():
         raise HTTPException(status_code=404, detail="El archivo ya no está en la carpeta de datos.")
     return {"path": str(path)}
+
+
+# --- Aceleración / backends de cálculo (Paso 12) --------------------------------------
+
+BACKEND_SETTING = "compute_backend"
+
+
+def _compute_info(request: Request, session: Session) -> ComputeInfo:
+    data_dir = request.app.state.settings.data_dir
+    report = read_json(data_dir / REPORT_FILE)
+    failed = {m["backend"] for m in (report or {}).get("measurements", []) if not m.get("ok")}
+    hardware = detect_hardware()
+    backends = list_supported_backends(hardware, failed)
+    setting = session.get(AppSetting, BACKEND_SETTING)
+    selected = setting.value if setting and isinstance(setting.value, str) else "cpu"
+    # Si el elegido dejó de estar disponible (falló o cambió el equipo), se vuelve a la CPU.
+    if not any(b.id == selected and b.state == "available" for b in backends):
+        selected = "cpu"
+    job_id = session.get(AppSetting, "compute_diagnostics_job")
+    job = session.get(Job, job_id.value) if job_id and isinstance(job_id.value, str) else None
+    return ComputeInfo(
+        hardware=hardware.to_dict(),
+        backends=[b.to_dict() for b in backends],
+        selected=selected,
+        report=report,
+        diagnostics_job=JobRead.model_validate(job) if job else None,
+    )
+
+
+@router.get("/compute", response_model=ComputeInfo)
+def compute_info(request: Request, session: DbSession) -> ComputeInfo:
+    """Hardware, backends con su estado y motivo, backend elegido y último diagnóstico."""
+    return _compute_info(request, session)
+
+
+@router.post("/compute/backend", response_model=ComputeInfo)
+def choose_backend(payload: ComputeBackendChoice, request: Request, session: DbSession) -> ComputeInfo:
+    """Solo se puede elegir un backend disponible y que no falló en el último diagnóstico."""
+    if payload.backend not in {backend.id for backend in BACKENDS}:
+        raise HTTPException(status_code=422, detail="Backend desconocido.")
+    info = _compute_info(request, session)
+    status_ = next(b for b in info.backends if b["id"] == payload.backend)
+    if status_["state"] != "available":
+        raise HTTPException(status_code=409, detail=f"No se puede usar {status_['label']}: {status_['detail']}")
+    session.merge(AppSetting(key=BACKEND_SETTING, value=payload.backend))
+    session.commit()
+    return _compute_info(request, session)
+
+
+@router.post("/compute/diagnostics", response_model=ComputeInfo, status_code=status.HTTP_202_ACCEPTED)
+def run_diagnostics(request: Request, session: DbSession) -> ComputeInfo:
+    """Lanza el diagnóstico: mide la misma conversión con cada backend disponible."""
+    current = session.get(AppSetting, "compute_diagnostics_job")
+    if current and isinstance(current.value, str) and _job_busy(session, current.value):
+        raise HTTPException(status_code=409, detail="Ya hay un diagnóstico en marcha.")
+    ready = [m for m in session.scalars(select(VoiceModel)) if _model_read(request, session, m).status == "ready"]
+    job_id = _jobs(request).submit(
+        "hardware_diagnostics",
+        {"data_dir": str(request.app.state.settings.data_dir), "model_id": ready[-1].id if ready else None},
+    )
+    session.merge(AppSetting(key="compute_diagnostics_job", value=job_id))
+    session.commit()
+    return _compute_info(request, session)
