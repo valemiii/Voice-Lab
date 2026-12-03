@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from app.jobs.convert import convert_audio_job
 from app.jobs.export import export_model_job, verify_model_job
 from app.jobs.extract import extract_features_job
 from app.jobs.prepare import prepare_dataset_job
@@ -41,4 +42,6 @@ JOB_TYPES: dict[str, JobType] = {
     # Copiar y leer metadatos tarda segundos: no esperan a que termine un entrenamiento de horas.
     "export_model": JobType(function=export_model_job, heavy=False),
     "verify_model": JobType(function=verify_model_job, heavy=False),
+    # Convertir usa toda la CPU: espera su turno como entrenar.
+    "convert_audio": JobType(function=convert_audio_job, heavy=True),
 }

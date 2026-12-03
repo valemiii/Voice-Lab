@@ -17,7 +17,6 @@ Corre en el proceso hijo del trabajo: no usa la base de datos.
 
 from __future__ import annotations
 
-import re
 import shutil
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,6 +32,9 @@ from app.engines.applio import (
     locate_applio,
     run_core,
 )
+from app.engines.conversion import ConversionCancelled, ConversionFailed
+from app.engines.conversion.applio_adapter import ApplioConversionEngine
+from app.engines.conversion.applio_adapter import parse_model_information as parse_model_information
 from app.jobs.extract import experiment_paths, read_json
 from app.jobs.train import INDEX_ALGORITHM, write_json
 from app.jobs.worker import JobCancelled, JobContext, JobFailure
@@ -43,63 +45,19 @@ INDEX_FILE = "model.index"
 METADATA_FILE = "model.json"
 README_FILE = "README.txt"
 
-# Etiquetas que imprime rvc/train/process/model_information.py (Applio 3.7.2).
-_TEXT_FIELDS = {
-    "Model Name": "model_name",
-    "Model Creator": "author",
-    "Vocoder": "vocoder",
-    "Dataset Length": "dataset_length",
-    "Creation Date": "creation_date",
-    "Embedder Model": "embedder",
-}
-_INT_FIELDS = {"Epochs": "epochs", "Steps": "steps", "Sampling Rate": "sample_rate"}
-
-
-def parse_model_information(text: str) -> dict[str, Any]:
-    """Convierte la salida de `core.py model-information` en un diccionario.
-
-    Applio 3.7.2 imprime "Max Speakers ID: 1Hash: <hash>" en la misma línea (falta un salto),
-    por eso esos dos campos se buscan aparte. "None" se guarda como None.
-    """
-    info: dict[str, Any] = {}
-    for label, key in {**_TEXT_FIELDS, **_INT_FIELDS}.items():
-        match = re.search(rf"^{re.escape(label)}: (.*)$", text, re.MULTILINE)
-        value = match.group(1).strip() if match else None
-        if value in (None, "", "None"):
-            info[key] = None
-        elif key in _INT_FIELDS.values():
-            info[key] = int(value) if value.isdigit() else None
-        else:
-            info[key] = value
-    speakers = re.search(r"Max Speakers ID: (\d+)", text)
-    info["speakers"] = int(speakers.group(1)) if speakers else None
-    model_hash = re.search(r"Hash: ([0-9a-fA-F]+)", text)
-    info["applio_hash"] = model_hash.group(1).lower() if model_hash else None
-    return info
-
 
 def read_model_information(applio: ApplioRuntime, model_path: Path, context: JobContext) -> dict[str, Any]:
-    """Ejecuta `core.py model-information` y devuelve los metadatos que lee Applio del archivo."""
-    lines: list[str] = []
-
-    def on_line(line: str) -> None:
-        lines.append(line)
-        context.log(f"[applio] {line}")
-
+    """Metadatos que lee Applio del archivo (`core.py model-information`, vía el adaptador del Paso 10)."""
     try:
-        code = run_core(
-            applio,
-            ["model-information", "--pth-path", str(model_path)],
-            model_path.parent,
-            on_line=on_line,
+        return ApplioConversionEngine(applio).inspect_model(
+            model_path,
+            on_line=lambda line: context.log(f"[applio] {line}"),
             should_cancel=lambda: context.cancel_requested,
         )
-    except ApplioCancelled:
+    except ConversionCancelled:
         raise JobCancelled() from None
-    info = parse_model_information("\n".join(lines))
-    if code != 0 or info["epochs"] is None or info["sample_rate"] is None or info["vocoder"] is None:
-        raise JobFailure("invalid_model", "Applio no puede leer este archivo como un modelo de voz (RVC).")
-    return info
+    except ConversionFailed as exc:
+        raise JobFailure(exc.code, exc.message) from None
 
 
 def _copy(source: Path, target: Path) -> None:

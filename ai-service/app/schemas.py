@@ -226,3 +226,35 @@ class ModelRead(BaseModel):
     embedder: str | None
     # Contenido de model.json cuando existe (metadatos leídos con core.py model-information).
     metadata: dict[str, Any] | None = None
+
+
+class ConversionCreate(_Input):
+    """Convertir un audio de la usuaria con un modelo de «Mis modelos» (Paso 10).
+
+    Rangos del `core.py infer --help` de Applio 3.7.2 (docs/ENGINE_DECISION.md).
+    """
+
+    model_id: UUID
+    # Ruta absoluta del audio elegido; solo la envía el proceso principal de Electron.
+    source_path: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+    pitch: int = Field(default=0, ge=-24, le=24)
+    f0_method: Literal["rmvpe", "fcpe", "crepe"] = "rmvpe"
+    index_rate: float = Field(default=0.3, ge=0, le=1)
+    protect: float = Field(default=0.33, ge=0, le=0.5)
+    volume_envelope: float = Field(default=1.0, ge=0, le=1)
+
+
+class ConversionRead(BaseModel):
+    id: str
+    model_id: str | None
+    model_name: str | None
+    original_name: str | None
+    parameters: dict[str, Any]
+    job: JobRead
+    created_at: datetime
+    # Cuando terminó bien:
+    output_path: str | None = None
+    duration_seconds: float | None = None
+    device: str | None = None
+    # Contenido de conversion.json cuando existe.
+    result: dict[str, Any] | None = None

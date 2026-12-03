@@ -1,8 +1,19 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 16 (exportar modelo y "Mis modelos"; prueba de la usuaria aprobada). Siguiente: Pasos 10-12 (conversion), necesarios antes del Paso 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 10 (conversion con Applio en el servicio; prueba de la usuaria pendiente, se hara con la pantalla del Paso 11). Paso 16 aprobado. Despues: Pasos 11-12 y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-02
+
+---
+
+## >>> LEER PRIMERO: prueba del Paso 10 pendiente (2026-12-02) <<<
+
+El Paso 10 (convertir audio) esta hecho en el servicio y probado con Applio real, pero aun no hay
+pantalla: la usuaria no puede probarlo sin consola. Propuesta hecha a la usuaria: hacer el Paso 11
+(pantalla "Convertir audio") y probar ambos juntos en la app: elegir un audio corto, su modelo
+"Ashley v1", Convertir, escuchar el resultado, abrirlo fuera de la app y comprobar que el original
+sigue igual. Si prefiere probar el Paso 10 antes, hay que hacerlo con ella paso a paso.
+Al abrir la app con este codigo se aplica la migracion 0006 (hay que reiniciar la app).
 
 ---
 
@@ -54,6 +65,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 16 (2026-12-02): pytest con Applio simulado y **con Applio real** (`test_export_with_real_applio`); Vitest de "Mis modelos" y del boton de exportar.
 - [TU PRUEBA] Paso 16 (2026-12-02): la usuaria exporto su entrenamiento de 2 epocas como "Ashley v1" (export_model en 16 s) y lo comprobo (verify_model OK): estado ready; `models/<id>/` con model.pth (55,2 MB), model.index (28,4 MB), model.json (Applio lee 2 epocas, 44 pasos, 40 kHz, contentvec, HiFi-GAN) y README.txt.
 
+- Paso 10 (2026-12-02): pytest con Applio simulado (conversion completa con parametros y argumentos registrados, original intacto, copia en `inputs/`, resultado y `conversion.json`, fallos de Applio, Applio sin salida, indice alterado, cancelar, validaciones 404/409/422, borrar el modelo conserva el historial, deteccion de dispositivo) y **con Applio real** (`test_convert_with_real_applio`: modelo de 1 epoca, M4A de 3 s convertido a WAV de 40 kHz en CPU, original intacto).
+
 ## Que esta simulado o pendiente
 
 - **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
@@ -64,7 +77,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) integrado; infer (conversion) aun sin integrar. Piper pendiente.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Paso 10, solo en el servicio; sin pantalla hasta el Paso 11) integrados. Piper pendiente.
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
@@ -99,7 +112,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 85 pruebas (incluye Pasos 13-16 con Applio real; tras el ultimo ajuste se repitieron las 81 sin Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
+| Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 95 pruebas: 90 sin Applio real tras el Paso 10 y la de conversion con Applio real (5 min 28 s); las 4 reales de los Pasos 13-16 pasaron antes del Paso 10 (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |

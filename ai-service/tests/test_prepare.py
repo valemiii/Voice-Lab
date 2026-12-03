@@ -39,6 +39,18 @@ FAKE_CORE = textwrap.dedent(
                      f"Max Speakers ID: 1Hash: {int(epoch):064x}"):
             print(line, flush=True)
         sys.exit(0)
+    if command == "infer":
+        # Imita core.py infer: si falla, excepción (código 1); si va bien, el aviso final de rvc/infer/infer.py.
+        if os.environ.get("FAKE_APPLIO_INFER_FAIL"):
+            print("Traceback (most recent call last):", flush=True)
+            print("RuntimeError: fallo simulado", flush=True)
+            sys.exit(1)
+        if os.environ.get("FAKE_APPLIO_INFER_SILENT"):
+            sys.exit(0)  # sale bien pero sin escribir nada
+        print(f"Converting audio '{opts['--input-path']}'...", flush=True)
+        shutil.copy(opts["--input-path"], opts["--output-path"])
+        print(f"Conversion completed at '{opts['--output-path']}' in 0.42 seconds.", flush=True)
+        sys.exit(0)
     model = os.path.join(os.environ["APPLIO_LOGS_DIR"], opts["--model-name"])
     if command == "index":
         if os.environ.get("FAKE_APPLIO_INDEX_FAIL"):

@@ -20,10 +20,13 @@ from app.db import get_session
 from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
+from app.engines.conversion.applio_adapter import ApplioConversionEngine
+from app.jobs.convert import RESULT_FILE
 from app.jobs.export import INDEX_FILE, METADATA_FILE, MODEL_FILE
 from app.jobs.extract import extraction_is_current, extraction_params, read_json
 from app.jobs.train import estimated_training_bytes, resume_point
 from app.models import (
+    Conversion,
     Dataset,
     DatasetFile,
     Experiment,
@@ -38,6 +41,8 @@ from app.models import (
 from app.schemas import (
     AudioAnalysisRead,
     CleanupResult,
+    ConversionCreate,
+    ConversionRead,
     DatasetCreate,
     DatasetFileRead,
     DatasetRead,
@@ -58,7 +63,15 @@ from app.schemas import (
     TrainingPlan,
     TrainingRead,
 )
-from app.storage import AudioValidationError, cleanup_temp, from_relative, safe_path, store_copy, temp_size_bytes
+from app.storage import (
+    AudioValidationError,
+    cleanup_temp,
+    from_relative,
+    probe_audio,
+    safe_path,
+    store_copy,
+    temp_size_bytes,
+)
 
 router = APIRouter(prefix="/v1")
 DbSession = Annotated[Session, Depends(get_session)]
@@ -808,9 +821,112 @@ def verify_model(model_id: UUID, request: Request, session: DbSession) -> ModelR
 def delete_model(model_id: UUID, request: Request, session: DbSession) -> Response:
     """Borra el modelo exportado (su carpeta en models/). El entrenamiento de origen no se toca."""
     model = _get_or_404(session, VoiceModel, model_id, "Modelo")
-    if _job_busy(session, model.job_id):
+    conversion_jobs = session.scalars(select(Conversion.job_id).where(Conversion.voice_model_id == model.id))
+    if _job_busy(session, model.job_id) or any(_job_busy(session, job_id) for job_id in conversion_jobs):
         raise HTTPException(status_code=409, detail="Espera a que termine el trabajo en marcha con este modelo.")
     shutil.rmtree(_model_dir(request, model), ignore_errors=True)
     session.delete(model)
     session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# --- Convertir audio (Paso 10) -------------------------------------------------------
+
+
+def _applio_or_503():
+    try:
+        return locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+
+@router.get("/conversion/capabilities")
+def conversion_capabilities() -> dict:
+    """Parámetros que admite el motor (con rangos) y el dispositivo que usará de verdad."""
+    return ApplioConversionEngine(_applio_or_503()).get_capabilities()
+
+
+def _conversion_read(request: Request, session: Session, conversion: Conversion) -> ConversionRead:
+    job = _get_or_404(session, Job, UUID(conversion.job_id), "Trabajo")
+    result = None
+    if job.status == "succeeded":
+        folder = safe_path(request.app.state.settings.data_dir, "outputs", conversion.id)
+        result = read_json(folder / RESULT_FILE)
+        # La verdad es conversion.json; se copia a la tabla una vez.
+        if result and conversion.output_path is None:
+            conversion.output_path = f"outputs/{conversion.id}/{result['output']['file']}"
+            conversion.duration_seconds = result["output"]["duration_seconds"]
+            conversion.device = result["device"]
+            session.commit()
+    parameters = dict(conversion.parameters_json)
+    return ConversionRead(
+        id=conversion.id,
+        model_id=conversion.voice_model_id,
+        model_name=parameters.pop("model_name", None),
+        original_name=conversion.original_name,
+        parameters=parameters,
+        job=JobRead.model_validate(job),
+        created_at=conversion.created_at,
+        output_path=conversion.output_path,
+        duration_seconds=conversion.duration_seconds,
+        device=conversion.device,
+        result=result,
+    )
+
+
+@router.post("/conversions", response_model=ConversionRead, status_code=status.HTTP_202_ACCEPTED)
+def start_conversion(payload: ConversionCreate, request: Request, session: DbSession) -> ConversionRead:
+    """Copia el audio elegido a inputs/<id>/ y lanza `core.py infer` como trabajo de la cola."""
+    model = _get_or_404(session, VoiceModel, payload.model_id, "Modelo")
+    state = _model_read(request, session, model)
+    if state.status != "ready":
+        raise HTTPException(status_code=409, detail=state.problem or "El modelo no está listo todavía.")
+    _applio_or_503()
+    source = _source(SourceFile(path=payload.source_path))
+    try:
+        probe_audio(source)
+    except AudioValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+    conversion_id = new_id()
+    settings = request.app.state.settings
+    stored = store_copy(settings, source, "inputs", conversion_id)
+    parameters = payload.model_dump(include={"pitch", "f0_method", "index_rate", "protect", "volume_envelope"})
+    try:
+        job_id = _jobs(request).submit(
+            "convert_audio",
+            {
+                "data_dir": str(settings.data_dir),
+                "conversion_id": conversion_id,
+                "model_id": model.id,
+                "input_path": stored.relative_path,
+                "input_sha256": stored.sha256,
+                "original_name": source.name,
+                "parameters": parameters,
+            },
+        )
+        conversion = Conversion(
+            id=conversion_id,
+            job_id=job_id,
+            input_path=stored.relative_path,
+            voice_model_id=model.id,
+            original_name=source.name[:255],
+            parameters_json={**parameters, "model_name": model.name},
+        )
+        session.add(conversion)
+        session.commit()
+    except Exception:
+        stored.path.unlink(missing_ok=True)
+        raise
+    return _conversion_read(request, session, conversion)
+
+
+@router.get("/conversions", response_model=list[ConversionRead])
+def list_conversions(request: Request, session: DbSession) -> list[ConversionRead]:
+    query = select(Conversion).order_by(literal_column("conversions.rowid").desc())
+    return [_conversion_read(request, session, item) for item in list(session.scalars(query))]
+
+
+@router.get("/conversions/{conversion_id}", response_model=ConversionRead)
+def get_conversion(conversion_id: UUID, request: Request, session: DbSession) -> ConversionRead:
+    return _conversion_read(request, session, _get_or_404(session, Conversion, conversion_id, "Conversión"))

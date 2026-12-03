@@ -37,6 +37,16 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - No repetir: `extraction.json` guarda una huella SHA-256 de (hashes de segmentos + parámetros + commit de Applio). Si coincide y los archivos siguen ahí, la API responde 200 sin crear trabajo.
 - Se ejecuta en CPU (`--gpu` no se pasa; Applio usa CPU por defecto y PyTorch está instalado en versión CPU). `extraction.json` registra `device: cpu`.
 
+## 2026-12-02 - Conversión de voz (Paso 10)
+
+- Adaptador `ApplioConversionEngine` (`ai-service/app/engines/conversion/applio_adapter.py`). Parámetros expuestos: `--pitch` (-24..24), `--f0-method` (rmvpe, fcpe, crepe; los "hybrid" del --help no se ofrecen), `--index-rate` (0..1), `--protect` (0..0,5), `--volume-envelope` (0..1). Valores por defecto los de `core.py` (0, rmvpe, 0,3, 0,33, 1). El embedder es el que registra el modelo en `model.json`. Salida siempre WAV.
+- La entrada se copia a `inputs/<id>/` y FFmpeg la pasa a WAV antes de Applio: Applio lee con soundfile, que no abre M4A.
+- Éxito = código 0 + la línea "Conversion completed at ... in X seconds" + archivo no vacío + ffprobe lo valida. Applio falla con excepción (código 1).
+- Dispositivo: Applio elige CUDA si PyTorch la tiene; si no, CPU. Voice Lab lee `torch/version.py` del venv de Applio: sin CUDA/HIP/ROCm/XPU registra `cpu`; si hubiera soporte de GPU registra `unknown` hasta validarlo (Paso 12).
+- Applio 3.7.2 cambia "trained" por "added" en toda la ruta del índice: si la ruta contiene "trained" la conversión se rechaza con un mensaje claro.
+- Convertir es trabajo pesado: espera a que termine un entrenamiento (comparten el límite de concurrencia).
+- `conversions.voice_model_id` pasa a ser opcional con `ON DELETE SET NULL`: borrar un modelo no borra el historial (el nombre del modelo queda en `parameters_json`). No se puede borrar un modelo con una conversión en marcha.
+
 ## 2026-12-02 - Exportar modelo (Paso 16)
 
 - El modelo exportado es el peso de inferencia `model_<e>e_<s>s.pth` que Applio guarda al entrenar (procedimiento oficial), copiado como `models/<id>/model.pth` tras comprobar su SHA-256 contra `training.json`. Nunca se usa un checkpoint G_/D_.

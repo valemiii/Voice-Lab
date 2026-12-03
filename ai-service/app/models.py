@@ -200,9 +200,15 @@ class Conversion(Base):
     job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
     input_path: Mapped[str] = mapped_column(String(512))
     output_path: Mapped[str | None] = mapped_column(String(512))
-    voice_model_id: Mapped[str] = mapped_column(ForeignKey("voice_models.id", ondelete="RESTRICT"), index=True)
+    # Si se borra el modelo, la conversión sigue en el historial (el nombre queda en parameters_json).
+    voice_model_id: Mapped[str | None] = mapped_column(
+        ForeignKey("voice_models.id", ondelete="SET NULL"), index=True, nullable=True
+    )
     parameters_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     duration_seconds: Mapped[float | None] = mapped_column(Float)
+    # Paso 10: nombre del archivo elegido por la usuaria y dispositivo realmente usado (cpu...).
+    original_name: Mapped[str | None] = mapped_column(String(255))
+    device: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
