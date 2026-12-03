@@ -1,28 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria pendiente. Paso 16 aprobado. Despues: Paso 12 y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 11 (pantalla Convertir audio) sobre el Paso 10 (conversion con Applio); prueba conjunta de la usuaria aprobada. Paso 16 aprobado. Siguiente: Paso 12 (aceleracion AMD) y luego 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-02
-
----
-
-## >>> LEER PRIMERO: prueba pendiente de la usuaria (Pasos 10 y 11 juntos, 2026-12-02) <<<
-
-Pasos 10 (conversion en el servicio) y 11 (pantalla "Convertir audio") hechos y con commit. La
-usuaria acepto probarlos juntos en la app. Guiala asi:
-
-1. Cerrar Voice Lab si esta abierta (al abrirla se aplica la migracion 0006).
-2. PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y `npm run dev`.
-3. Seccion **Convertir audio** -> **Elegir audio...** (o arrastrar) un audio corto de voz, 10-30 s,
-   propio o con permiso. Modelo **Ashley v1**, ajustes por defecto. Pulsar **Convertir**.
-4. Esperar a "Completado" (CPU; puede tardar unos minutos). La app debe seguir respondiendo.
-5. En "Conversiones recientes": escuchar **Original** y **Resultado**.
-6. **Abrir carpeta del resultado** -> abrir el `.wav` con el reproductor de Windows (fuera de la app).
-7. Comprobar que su archivo original sigue en su sitio y suena igual.
-
-Aviso: su modelo tiene solo 2 epocas y 3 min de voz; es normal que suene robotico o poco parecido.
-Saltar en la barra del reproductor puede fallar (fallo conocido de Range en `serveMedia`).
-Si sale bien: anotarlo en "Que funciona de verdad", quitar esta seccion y seguir con el Paso 12.
 
 ---
 
@@ -77,6 +57,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 10 (2026-12-02): pytest con Applio simulado (conversion completa con parametros y argumentos registrados, original intacto, copia en `inputs/`, resultado y `conversion.json`, fallos de Applio, Applio sin salida, indice alterado, cancelar, validaciones 404/409/422, borrar el modelo conserva el historial, deteccion de dispositivo) y **con Applio real** (`test_convert_with_real_applio`: modelo de 1 epoca, M4A de 3 s convertido a WAV de 40 kHz en CPU, original intacto).
 
 - Paso 11 (2026-12-02): Vitest de la pantalla "Convertir audio" (solo modelos Listos, elegir y arrastrar audio, formato no admitido, parametros enviados, campo de tono que admite negativos, conversion en curso bloquea otra, reproductores de original y resultado, abrir carpeta, errores) y de la validacion IPC de rangos. pytest de la ruta de ubicacion de archivos. Sin probar aun con Electron real (la app de la usuaria estaba abierta).
+
+- [TU PRUEBA] Pasos 10 y 11 (2026-12-03): la usuaria abrio la app (migracion 0006 aplicada) y convirtio 4 audios MP3 externos (1,9 s a 12 s) con "Ashley v1" desde "Convertir audio": todos "Completado" en CPU, resultado WAV 40 kHz, 24-42 s por conversion (12 s de audio en 42 s); una repetida con intensidad del indice 0,75. Escucho original y resultado, abrio la carpeta del resultado y confirmo que funciona.
 
 ## Que esta simulado o pendiente
 
