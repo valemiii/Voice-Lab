@@ -1,25 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 16 (exportar modelo y "Mis modelos"; prueba de la usuaria pendiente) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 16 (exportar modelo y "Mis modelos"; prueba de la usuaria aprobada). Siguiente: Pasos 10-12 (conversion), necesarios antes del Paso 17 - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-02
-
----
-
-## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 16, 2026-12-02) <<<
-
-Paso 16 (exportar y "Mis modelos") terminado y con commit. Falta la prueba de la usuaria. Guiala asi:
-
-1. En PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y luego `npm run dev`.
-2. Seccion **Entrenamiento** -> en su entrenamiento terminado de 2 epocas, boton
-   **"Exportar a «Mis modelos»"**. Debe salir "... se está exportando" y, al acabar, "· En «Mis modelos»".
-3. Seccion **Mis modelos** -> debe aparecer el modelo con estado **Listo**, motor Applio v3.7.2,
-   2 epocas y su frecuencia. Pulsar **"Comprobar modelo"** -> debe seguir en **Listo**.
-4. Opcional: mirar en la carpeta de datos `models/<id>/` -> `model.pth`, `model.index`, `model.json`, `README.txt`.
-5. No hace falta probar **Borrar** con su unico modelo (si lo borra, puede volver a exportarlo).
-
-Si todo sale bien: anotar la prueba en "Que funciona de verdad", quitar esta seccion y pasar al Paso 17.
-"Probar con audio" y cargarlo en "Convertir audio" dependen de los Pasos 10-12 (conversion), aun no integrados.
 
 ---
 
@@ -67,6 +50,9 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - Paso 15 (2026-12-02): pytest con Applio simulado (resumen previo, entrenamiento completo con pesos e indice movidos a `trainings/<run>/`, progreso por epoca leido del log, cancelar y continuar desde el checkpoint sin `--cleanup`, 422/409 de validacion, 409 con otro entrenamiento en marcha, fallo de Applio) y **con Applio real** (`test_train_with_real_applio`: 2 epocas, batch 2, 40 kHz, CPU, ~3 min; G_ 437,8 MB + D_ 857,1 MB, pesos 55,2 MB por guardado, indice creado). Vitest de la pantalla Entrenamiento (resumen y confirmacion, motivo si falta extraccion, continuar, resultado) y de la validacion IPC.
 - [TU PRUEBA] Paso 15 (2026-12-02): la usuaria entreno su preparacion (79 segmentos) en la app con lote 4: ~4,5 min por epoca en CPU (22 lotes). La app se cerro en la epoca 2 y, al reabrir, el trabajo aparecio como interrumpido; tambien cancelo un entrenamiento de 20 epocas y continuo desde la epoca 1 guardada hasta terminar 2 epocas: `model_2e_44s.pth` (55,2 MB) e indice (28,4 MB) en `trainings/<run>/`.
+
+- Paso 16 (2026-12-02): pytest con Applio simulado y **con Applio real** (`test_export_with_real_applio`); Vitest de "Mis modelos" y del boton de exportar.
+- [TU PRUEBA] Paso 16 (2026-12-02): la usuaria exporto su entrenamiento de 2 epocas como "Ashley v1" (export_model en 16 s) y lo comprobo (verify_model OK): estado ready; `models/<id>/` con model.pth (55,2 MB), model.index (28,4 MB), model.json (Applio lee 2 epocas, 44 pasos, 40 kHz, contentvec, HiFi-GAN) y README.txt.
 
 ## Que esta simulado o pendiente
 
