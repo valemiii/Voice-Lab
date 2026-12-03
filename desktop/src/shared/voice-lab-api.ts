@@ -186,6 +186,48 @@ export interface Training {
   job: Job;
   /** Solo si terminó bien. */
   result: TrainingResult | null;
+  /** Modelo de «Mis modelos» exportado desde este entrenamiento. */
+  exported_model_id: string | null;
+}
+
+export interface ModelExportInput {
+  name: string;
+}
+
+/** Metadatos que Applio lee del modelo (`core.py model-information`). */
+export interface ApplioModelInfo {
+  epochs: number | null;
+  steps: number | null;
+  sample_rate: number | null;
+  vocoder: string | null;
+  embedder: string | null;
+  dataset_length: string | null;
+  applio_hash: string | null;
+}
+
+/** Contenido de models/<id>/model.json. */
+export interface ModelMetadata {
+  applio: ApplioModelInfo;
+  files: Record<string, { sha256: string; size_bytes: number }>;
+  training: { device: string; total_epoch: number; batch_size: number };
+  exported_at: string;
+}
+
+/** Modelo en «Mis modelos». processing = exportando o comprobando. */
+export interface VoiceModel {
+  id: string;
+  name: string;
+  project_id: string;
+  training_run_id: string | null;
+  engine: string;
+  engine_version: string;
+  status: 'processing' | 'ready' | 'invalid';
+  problem: string | null;
+  created_at: string;
+  job: Job | null;
+  sample_rate: number | null;
+  embedder: string | null;
+  metadata: ModelMetadata | null;
 }
 
 export interface StorageSettings {
@@ -249,5 +291,16 @@ export interface VoiceLabApi {
     /** Lanza el entrenamiento (la usuaria ya confirmó el resumen). */
     train: (experimentId: string, input: TrainingInput) => Promise<ApiResult<Training>>;
     trainings: (experimentId: string) => Promise<ApiResult<Training[]>>;
+  };
+  trainings: {
+    /** Exporta el modelo de un entrenamiento terminado a «Mis modelos» (trabajo de la cola). */
+    exportModel: (trainingId: string, input: ModelExportInput) => Promise<ApiResult<VoiceModel>>;
+  };
+  models: {
+    list: () => Promise<ApiResult<VoiceModel[]>>;
+    get: (id: string) => Promise<ApiResult<VoiceModel>>;
+    /** Comprueba SHA-256 y que Applio lea el modelo (trabajo de la cola). */
+    verify: (id: string) => Promise<ApiResult<VoiceModel>>;
+    remove: (id: string) => Promise<ApiResult<null>>;
   };
 }

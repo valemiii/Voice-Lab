@@ -149,10 +149,18 @@ class TrainingRun(Base):
 
 
 class VoiceModel(Base):
+    """Modelo exportado a models/<id>/ (Paso 16). `job_id` es el último trabajo sobre él
+    (exportar o comprobar): mientras corre, status = training; al terminar se copia ready o
+    broken. Los metadatos completos están en models/<id>/model.json."""
+
     __tablename__ = "voice_models"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"), index=True)
+    training_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("training_runs.id", ondelete="RESTRICT"), index=True
+    )
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
     name: Mapped[str] = mapped_column(String(120))
     engine: Mapped[str] = mapped_column(String(40))
     engine_version: Mapped[str] = mapped_column(String(80))

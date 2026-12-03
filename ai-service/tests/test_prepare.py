@@ -25,12 +25,34 @@ FAKE_CORE = textwrap.dedent(
     print("argumentos", " ".join(args), flush=True)
     if os.environ.get("FAKE_APPLIO_SLEEP"):
         time.sleep(float(os.environ["FAKE_APPLIO_SLEEP"]))
+    if command == "model-information":
+        # Imita rvc/train/process/model_information.py (incluido el salto que falta antes de Hash).
+        data = open(opts["--pth-path"], "rb").read().decode("utf-8", "replace").split()
+        if len(data) != 4 or data[0] != "pesos":
+            print("RuntimeError: Could not read checkpoint (file may be corrupted)", flush=True)
+            sys.exit(1)
+        _, epoch, step, rate = data
+        print(f"Loaded model from {opts['--pth-path']}", flush=True)
+        for line in ("Model Name: model", "Model Creator: None", f"Epochs: {epoch}", f"Steps: {step}",
+                     "Vocoder: HiFi-GAN", f"Sampling Rate: {rate}", "Dataset Length: 00:00:07",
+                     "Creation Date: 2026-12-02 11:20:26", "Embedder Model: contentvec",
+                     f"Max Speakers ID: 1Hash: {int(epoch):064x}"):
+            print(line, flush=True)
+        sys.exit(0)
     model = os.path.join(os.environ["APPLIO_LOGS_DIR"], opts["--model-name"])
+    if command == "index":
+        if os.environ.get("FAKE_APPLIO_INDEX_FAIL"):
+            print("Index generation failed for model model.", flush=True)
+            sys.exit(0)
+        open(os.path.join(model, "model.index"), "wb").write(b"indice nuevo")
+        print("Index file for model model generated successfully.", flush=True)
+        sys.exit(0)
     if command == "train":
         # Imita la salida real de rvc/train/train.py (barra por lotes y resumen por época).
         flags = {a for a in args if a in ("--cleanup", "--save-only-latest", "--pretrained")}
         values = {k: v for k, v in zip(args, args[1:]) if k.startswith("--") and k not in flags}
         total, save = int(values["--total-epoch"]), int(values["--save-every-epoch"])
+        rate = values["--sample-rate"]
         g_path, d_path = os.path.join(model, "G_2333333.pth"), os.path.join(model, "D_2333333.pth")
         if "--cleanup" in flags:
             for path in (g_path, d_path):
@@ -51,9 +73,9 @@ FAKE_CORE = textwrap.dedent(
             if epoch % save == 0:
                 open(g_path, "w").write(str(epoch))
                 open(d_path, "w").write(str(epoch))
-                open(os.path.join(model, f"model_{epoch}e_{step}s.pth"), "wb").write(b"pesos" * 10)
+                open(os.path.join(model, f"model_{epoch}e_{step}s.pth"), "w").write(f"pesos {epoch} {step} {rate}")
         if total % save:
-            open(os.path.join(model, f"model_{total}e_{step}s.pth"), "wb").write(b"pesos" * 10)
+            open(os.path.join(model, f"model_{total}e_{step}s.pth"), "w").write(f"pesos {total} {step} {rate}")
         print(f"Training has been successfully completed with {total} epoch, {step} steps and 1.0 loss gen.", flush=True)
         open(os.path.join(model, "model.index"), "wb").write(b"indice")
         print("Index file for model generated successfully.", flush=True)

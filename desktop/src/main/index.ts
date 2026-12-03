@@ -16,6 +16,7 @@ import type {
   StorageSettings,
   Training,
   TrainingPlan,
+  VoiceModel,
 } from '../shared/voice-lab-api';
 import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
 import {
@@ -27,6 +28,7 @@ import {
   toAbsolutePaths,
   toDatasetInput,
   toExtractInput,
+  toModelExportInput,
   toTrainingInput,
   trainingPlanQuery,
   toPrepareInput,
@@ -530,6 +532,30 @@ ipcMain.handle('experiments:trainings', (_event, experimentId: unknown) =>
       `/v1/experiments/${requireId(experimentId)}/trainings`,
     ),
   ),
+);
+ipcMain.handle('trainings:export-model', (_event, trainingId: unknown, input: unknown) =>
+  guardIpc(() =>
+    callService<VoiceModel>(
+      serviceConnection,
+      'POST',
+      `/v1/trainings/${requireId(trainingId)}/export`,
+      toModelExportInput(input),
+    ),
+  ),
+);
+ipcMain.handle('models:list', () =>
+  guardIpc(() => callService<VoiceModel[]>(serviceConnection, 'GET', '/v1/models')),
+);
+ipcMain.handle('models:get', (_event, id: unknown) =>
+  guardIpc(() => callService<VoiceModel>(serviceConnection, 'GET', `/v1/models/${requireId(id)}`)),
+);
+ipcMain.handle('models:verify', (_event, id: unknown) =>
+  guardIpc(() =>
+    callService<VoiceModel>(serviceConnection, 'POST', `/v1/models/${requireId(id)}/verify`),
+  ),
+);
+ipcMain.handle('models:delete', (_event, id: unknown) =>
+  guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/models/${requireId(id)}`)),
 );
 ipcMain.handle('datasets:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/datasets/${requireId(id)}`)),

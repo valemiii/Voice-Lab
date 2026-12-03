@@ -4,6 +4,7 @@ import type {
   ApiResult,
   DatasetInput,
   ExtractInput,
+  ModelExportInput,
   PrepareInput,
   ProjectInput,
   TrainingInput,
@@ -128,6 +129,11 @@ export function toTrainingInput(value: unknown): TrainingInput {
     save_every_epoch: requireInteger(input.save_every_epoch, 1, 100, 'Frecuencia de guardado'),
     resume: input.resume,
   };
+}
+
+export function toModelExportInput(value: unknown): ModelExportInput {
+  const input = requireObject(value);
+  return { name: optionalString(input.name, 'name') ?? '' };
 }
 
 /** Consulta del resumen previo: solo enteros en rango (van en la URL). */

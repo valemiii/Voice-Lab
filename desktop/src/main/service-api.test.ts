@@ -9,6 +9,7 @@ import {
   isAudioPath,
   toDatasetInput,
   toExtractInput,
+  toModelExportInput,
   toPrepareInput,
   toProjectInput,
   toTrainingInput,
@@ -25,6 +26,13 @@ describe('validación de argumentos IPC', () => {
     expect(toExtractInput({ f0_method: 'rmvpe', otro: 1 })).toEqual({ f0_method: 'rmvpe' });
     expect(() => toExtractInput({ f0_method: 'harvest' })).toThrow(InvalidIpcArgument);
     expect(() => toExtractInput(null)).toThrow(InvalidIpcArgument);
+  });
+
+  it('valida la exportación de un modelo', () => {
+    expect(toModelExportInput({ name: 'Ashley', otro: 1 })).toEqual({ name: 'Ashley' });
+    expect(toModelExportInput({})).toEqual({ name: '' });
+    expect(() => toModelExportInput({ name: 5 })).toThrow(InvalidIpcArgument);
+    expect(() => toModelExportInput('Ashley')).toThrow(InvalidIpcArgument);
   });
 
   it('valida los parámetros de entrenamiento', () => {

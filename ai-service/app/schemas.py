@@ -200,3 +200,29 @@ class TrainingRead(BaseModel):
     job: JobRead
     # Solo si terminó bien: contenido de training.json.
     result: dict[str, Any] | None = None
+    # Modelo de «Mis modelos» exportado desde este entrenamiento, si existe (Paso 16).
+    exported_model_id: str | None = None
+
+
+class ModelExport(_Input):
+    name: Name
+
+
+class ModelRead(BaseModel):
+    """Modelo en «Mis modelos». status: processing (exportando o comprobando), ready o invalid."""
+
+    id: str
+    name: str
+    project_id: str
+    training_run_id: str | None
+    engine: str
+    engine_version: str
+    status: Literal["processing", "ready", "invalid"]
+    # Motivo si es invalid (error del último trabajo o archivo que falta).
+    problem: str | None
+    created_at: datetime
+    job: JobRead | None
+    sample_rate: int | None
+    embedder: str | None
+    # Contenido de model.json cuando existe (metadatos leídos con core.py model-information).
+    metadata: dict[str, Any] | None = None

@@ -99,7 +99,15 @@ function TrainingSummary({ plan, resume }: { plan: TrainingPlan; resume: boolean
   );
 }
 
-function TrainingHistory({ trainings }: { trainings: Training[] }) {
+function TrainingHistory({
+  trainings,
+  exportingId,
+  onExport,
+}: {
+  trainings: Training[];
+  exportingId: string;
+  onExport: (training: Training) => void;
+}) {
   const finished = trainings.filter((training) => isFinalJob(training.job));
   if (finished.length === 0) return null;
   const labels = { succeeded: 'Terminado', failed: 'Falló', cancelled: 'Cancelado' } as const;
@@ -121,6 +129,21 @@ function TrainingHistory({ trainings }: { trainings: Training[] }) {
             {training.job.status === 'failed' && training.job.error_message
               ? ` — ${training.job.error_message}`
               : ''}
+            {training.result &&
+              (training.exported_model_id ? (
+                <span className="prepare-hint"> · En «Mis modelos»</span>
+              ) : (
+                <>
+                  {' '}
+                  <Button
+                    variant="quiet"
+                    disabled={exportingId !== ''}
+                    onClick={() => onExport(training)}
+                  >
+                    {exportingId === training.id ? 'Exportando…' : 'Exportar a «Mis modelos»'}
+                  </Button>
+                </>
+              ))}
           </li>
         ))}
       </ul>
@@ -142,6 +165,8 @@ export function TrainingPanel() {
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [exportingId, setExportingId] = useState('');
+  const [exported, setExported] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -217,6 +242,22 @@ export function TrainingPanel() {
     }
     setPlan(result.data);
     setReview(true);
+  }
+
+  async function exportModel(training: Training) {
+    setExportingId(training.id);
+    setError('');
+    setExported('');
+    const result = await window.voiceLab.trainings.exportModel(training.id, {
+      name: training.name ?? 'Mi voz',
+    });
+    setExportingId('');
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setExported(`«${result.data.name}» se está exportando. Lo verás en la sección «Mis modelos».`);
+    await refresh();
   }
 
   async function confirm() {
@@ -370,11 +411,18 @@ export function TrainingPanel() {
         <p>
           <strong>Último entrenamiento terminado:</strong> {trainings[0].result.final_epoch} épocas.
           Modelo guardado ({formatBytes(trainings[0].result.model_size_bytes)}
-          {trainings[0].result.index_file ? ', con índice' : ''}). En el siguiente paso podrás
-          exportarlo a «Mis modelos».
+          {trainings[0].result.index_file ? ', con índice' : ''}).{' '}
+          {trainings[0].exported_model_id
+            ? 'Ya está en «Mis modelos».'
+            : 'Expórtalo a «Mis modelos» desde la lista de abajo.'}
         </p>
       )}
-      <TrainingHistory trainings={trainings} />
+      {exported && <p role="status">{exported}</p>}
+      <TrainingHistory
+        trainings={trainings}
+        exportingId={exportingId}
+        onExport={(training) => void exportModel(training)}
+      />
     </Card>
   );
 }

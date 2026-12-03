@@ -1,8 +1,25 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 15 (entrenamiento con Applio en CPU; prueba de la usuaria aprobada) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
-Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre
+Ultimo bloque/paso implementado: Paso 16 (exportar modelo y "Mis modelos"; prueba de la usuaria pendiente) - Bloque D adelantado a peticion de la usuaria; Pasos 10-12 pendientes. Bloque B cerrado (etiqueta `bloque-B`)
+Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Paso 16 (ver git log)
 Fecha: 2026-12-02
+
+---
+
+## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 16, 2026-12-02) <<<
+
+Paso 16 (exportar y "Mis modelos") terminado y con commit. Falta la prueba de la usuaria. Guiala asi:
+
+1. En PowerShell: `cd "C:\Users\Lenovo\Desktop\ninini\Voice Lab\desktop"` y luego `npm run dev`.
+2. Seccion **Entrenamiento** -> en su entrenamiento terminado de 2 epocas, boton
+   **"Exportar a «Mis modelos»"**. Debe salir "... se está exportando" y, al acabar, "· En «Mis modelos»".
+3. Seccion **Mis modelos** -> debe aparecer el modelo con estado **Listo**, motor Applio v3.7.2,
+   2 epocas y su frecuencia. Pulsar **"Comprobar modelo"** -> debe seguir en **Listo**.
+4. Opcional: mirar en la carpeta de datos `models/<id>/` -> `model.pth`, `model.index`, `model.json`, `README.txt`.
+5. No hace falta probar **Borrar** con su unico modelo (si lo borra, puede volver a exportarlo).
+
+Si todo sale bien: anotar la prueba en "Que funciona de verdad", quitar esta seccion y pasar al Paso 17.
+"Probar con audio" y cargarlo en "Convertir audio" dependen de los Pasos 10-12 (conversion), aun no integrados.
 
 ---
 
@@ -61,7 +78,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer aun sin integrar. Piper pendiente.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) integrado; infer (conversion) aun sin integrar. Piper pendiente.
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
@@ -96,11 +113,11 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 | Prueba | Comando | Resultado |
 |---|---|---|
-| Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 78 pruebas (incluye Pasos 13, 14 y 15 con Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
+| Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 85 pruebas (incluye Pasos 13-16 con Applio real; tras el ultimo ajuste se repitieron las 81 sin Applio real) (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
-| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 50 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento) |
+| Pruebas de escritorio | `npm test` (Node 26.3.0) | Aprobadas; 58 pruebas (2026-12-02; interfaz, proyectos/grabaciones, Configuracion, JobStatus, IPC, carpeta de datos, Entrenamiento, Mis modelos) |
 | Trabajos con uvicorn real | trabajo de 2 s y matar el servicio con uno de 60 s en curso | 2 s: succeeded 100 %; tras matar: 0 procesos restantes |
 | Build | `npm run build` (Node 26.3.0) | Aprobado |
 | Arranque con Electron | `npm run dev` durante 35 s (Paso 8) | Servicio arrancado con la carpeta de la usuaria; sin errores; sin procesos residuales |

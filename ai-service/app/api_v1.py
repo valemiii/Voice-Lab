@@ -20,6 +20,7 @@ from app.db import get_session
 from app.audio_analysis import AudioAnalysis, analyze_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
+from app.jobs.export import INDEX_FILE, METADATA_FILE, MODEL_FILE
 from app.jobs.extract import extraction_is_current, extraction_params, read_json
 from app.jobs.train import estimated_training_bytes, resume_point
 from app.models import (
@@ -28,8 +29,10 @@ from app.models import (
     Experiment,
     FileValidationStatus,
     Job,
+    ModelStatus,
     Project,
     TrainingRun,
+    VoiceModel,
     new_id,
 )
 from app.schemas import (
@@ -44,6 +47,8 @@ from app.schemas import (
     ExtractCreate,
     ExtractionRead,
     JobRead,
+    ModelExport,
+    ModelRead,
     ProjectCreate,
     ProjectRead,
     SleepJobCreate,
@@ -543,6 +548,7 @@ def _training_read(request: Request, session: Session, run: TrainingRun) -> Trai
         configuration=run.configuration_json,
         job=JobRead.model_validate(job),
         result=result,
+        exported_model_id=session.scalar(select(VoiceModel.id).where(VoiceModel.training_run_id == run.id)),
     )
 
 
@@ -670,3 +676,141 @@ def list_trainings(experiment_id: UUID, request: Request, session: DbSession) ->
 @router.get("/trainings/{training_id}", response_model=TrainingRead)
 def get_training(training_id: UUID, request: Request, session: DbSession) -> TrainingRead:
     return _training_read(request, session, _get_or_404(session, TrainingRun, training_id, "Entrenamiento"))
+
+
+# --- Mis modelos (Paso 16) -----------------------------------------------------------
+
+
+def _model_dir(request: Request, model: VoiceModel) -> Path:
+    return safe_path(request.app.state.settings.data_dir, "models", model.id)
+
+
+def _model_read(request: Request, session: Session, model: VoiceModel) -> ModelRead:
+    """El estado sale del último trabajo (exportar o comprobar) y de que los archivos sigan ahí."""
+    job = session.get(Job, model.job_id) if model.job_id else None
+    folder = _model_dir(request, model)
+    metadata = read_json(folder / METADATA_FILE)
+    problem = None
+    if job is not None and job.status in ("queued", "running"):
+        state = "processing"
+        stored = ModelStatus.TRAINING
+    elif job is not None and job.status != "succeeded":
+        state, stored = "invalid", ModelStatus.BROKEN
+        problem = job.error_message or "El último trabajo sobre este modelo no terminó."
+    elif metadata is None or not (folder / MODEL_FILE).is_file():
+        state, stored = "invalid", ModelStatus.BROKEN
+        problem = "Faltan archivos del modelo en su carpeta."
+    else:
+        state, stored = "ready", ModelStatus.READY
+    changed = model.status != stored
+    if metadata and stored == ModelStatus.READY and model.checksum is None:
+        info = metadata.get("applio", {})
+        model.sample_rate, model.embedder = info.get("sample_rate"), info.get("embedder")
+        model.checksum = metadata["files"][MODEL_FILE]["sha256"]
+        changed = True
+    if changed:
+        model.status = stored
+        session.commit()
+    return ModelRead(
+        id=model.id,
+        name=model.name,
+        project_id=model.project_id,
+        training_run_id=model.training_run_id,
+        engine=model.engine,
+        engine_version=model.engine_version,
+        status=state,
+        problem=problem,
+        created_at=model.created_at,
+        job=JobRead.model_validate(job) if job else None,
+        sample_rate=model.sample_rate,
+        embedder=model.embedder,
+        metadata=metadata,
+    )
+
+
+@router.post("/trainings/{training_id}/export", response_model=ModelRead, status_code=status.HTTP_202_ACCEPTED)
+def export_training(training_id: UUID, payload: ModelExport, request: Request, session: DbSession) -> ModelRead:
+    """Copia el modelo de un entrenamiento terminado a models/<id>/ (trabajo de la cola)."""
+    run = _get_or_404(session, TrainingRun, training_id, "Entrenamiento")
+    job = session.get(Job, run.job_id) if run.job_id else None
+    data_dir = request.app.state.settings.data_dir
+    if job is None or job.status != "succeeded" or not read_json(
+        safe_path(data_dir, "experiments", run.experiment_id, "trainings", run.id, "training.json")
+    ):
+        raise HTTPException(status_code=409, detail="Solo se puede exportar un entrenamiento terminado.")
+    if session.scalar(select(exists().where(VoiceModel.training_run_id == run.id))):
+        raise HTTPException(status_code=409, detail="Este entrenamiento ya está en «Mis modelos».")
+    try:
+        locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+    model_id = new_id()
+    job_id = _jobs(request).submit(
+        "export_model",
+        {
+            "data_dir": str(data_dir),
+            "experiment_id": run.experiment_id,
+            "run_id": run.id,
+            "model_id": model_id,
+            "name": payload.name,
+        },
+    )
+    model = VoiceModel(
+        id=model_id,
+        project_id=run.project_id,
+        training_run_id=run.id,
+        job_id=job_id,
+        name=payload.name,
+        engine="applio",
+        engine_version=APPLIO_VERSION,
+        architecture="RVC",
+        model_path=f"models/{model_id}/{MODEL_FILE}",
+        index_path=f"models/{model_id}/{INDEX_FILE}",
+        metadata_path=f"models/{model_id}/{METADATA_FILE}",
+        status=ModelStatus.TRAINING,
+    )
+    session.add(model)
+    session.commit()
+    return _model_read(request, session, model)
+
+
+@router.get("/models", response_model=list[ModelRead])
+def list_models(request: Request, session: DbSession) -> list[ModelRead]:
+    query = select(VoiceModel).order_by(literal_column("voice_models.rowid").desc())
+    return [_model_read(request, session, model) for model in list(session.scalars(query))]
+
+
+@router.get("/models/{model_id}", response_model=ModelRead)
+def get_model(model_id: UUID, request: Request, session: DbSession) -> ModelRead:
+    return _model_read(request, session, _get_or_404(session, VoiceModel, model_id, "Modelo"))
+
+
+@router.post("/models/{model_id}/verify", response_model=ModelRead, status_code=status.HTTP_202_ACCEPTED)
+def verify_model(model_id: UUID, request: Request, session: DbSession) -> ModelRead:
+    """Vuelve a comprobar los SHA-256 y que Applio lea el modelo (todavía no convierte audio)."""
+    model = _get_or_404(session, VoiceModel, model_id, "Modelo")
+    if _job_busy(session, model.job_id):
+        raise HTTPException(status_code=409, detail="Ya hay un trabajo en marcha con este modelo.")
+    try:
+        locate_applio()
+    except ApplioNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+    model.job_id = _jobs(request).submit(
+        "verify_model", {"data_dir": str(request.app.state.settings.data_dir), "model_id": model.id}
+    )
+    model.status = ModelStatus.TRAINING
+    session.commit()
+    return _model_read(request, session, model)
+
+
+@router.delete("/models/{model_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_model(model_id: UUID, request: Request, session: DbSession) -> Response:
+    """Borra el modelo exportado (su carpeta en models/). El entrenamiento de origen no se toca."""
+    model = _get_or_404(session, VoiceModel, model_id, "Modelo")
+    if _job_busy(session, model.job_id):
+        raise HTTPException(status_code=409, detail="Espera a que termine el trabajo en marcha con este modelo.")
+    shutil.rmtree(_model_dir(request, model), ignore_errors=True)
+    session.delete(model)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

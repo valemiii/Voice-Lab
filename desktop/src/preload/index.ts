@@ -56,6 +56,16 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     train: (experimentId, input) => ipcRenderer.invoke('experiments:train', experimentId, input),
     trainings: (experimentId) => ipcRenderer.invoke('experiments:trainings', experimentId),
   }),
+  trainings: Object.freeze({
+    exportModel: (trainingId, input) =>
+      ipcRenderer.invoke('trainings:export-model', trainingId, input),
+  }),
+  models: Object.freeze({
+    list: () => ipcRenderer.invoke('models:list'),
+    get: (id) => ipcRenderer.invoke('models:get', id),
+    verify: (id) => ipcRenderer.invoke('models:verify', id),
+    remove: (id) => ipcRenderer.invoke('models:delete', id),
+  }),
 } satisfies VoiceLabApi);
 
 contextBridge.exposeInMainWorld('voiceLab', voiceLabApi);

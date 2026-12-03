@@ -82,12 +82,14 @@ function training(overrides: Partial<Training> = {}): Training {
     },
     job: job({ status: 'running', progress: 12.5, current_stage: 'Época 3 de 20' }),
     result: null,
+    exported_model_id: null,
     ...overrides,
   };
 }
 
 let experiments: Record<string, ReturnType<typeof vi.fn>>;
 let jobs: Record<string, ReturnType<typeof vi.fn>>;
+let trainings: Record<string, ReturnType<typeof vi.fn>>;
 
 function setup(experimentList: Experiment[] = [EXPERIMENT]) {
   experiments = {
@@ -96,6 +98,7 @@ function setup(experimentList: Experiment[] = [EXPERIMENT]) {
     train: vi.fn(),
   };
   jobs = { get: vi.fn().mockReturnValue(new Promise(() => undefined)), cancel: vi.fn() };
+  trainings = { exportModel: vi.fn() };
   Object.defineProperty(window, 'voiceLab', {
     configurable: true,
     value: {
@@ -125,6 +128,7 @@ function setup(experimentList: Experiment[] = [EXPERIMENT]) {
       },
       experiments,
       jobs,
+      trainings,
     },
   });
 }
@@ -239,6 +243,72 @@ describe('pantalla Entrenamiento', () => {
     render(<TrainingPanel />);
     expect(await screen.findByText(/Modelo guardado \(53 MB, con índice\)/)).toBeTruthy();
     expect(screen.getByText(/Terminado · 20 épocas \(CPU\)/)).toBeTruthy();
+    expect(screen.getByText(/Expórtalo a «Mis modelos»/)).toBeTruthy();
+  });
+
+  it('exporta un entrenamiento terminado a Mis modelos', async () => {
+    const user = userEvent.setup();
+    const finished = training({
+      job: job({}),
+      result: {
+        final_epoch: 2,
+        final_step: 44,
+        start_epoch: 1,
+        resumed: false,
+        device: 'cpu',
+        model_file: 'model_2e_44s.pth',
+        model_size_bytes: 55_164_649,
+        index_file: 'model.index',
+        started_at: '',
+        finished_at: '',
+      },
+    });
+    experiments.trainings.mockResolvedValue({ ok: true, data: [finished] });
+    render(<TrainingPanel />);
+    const exportButton = await screen.findByRole('button', { name: 'Exportar a «Mis modelos»' });
+
+    trainings.exportModel.mockResolvedValue({ ok: true, data: { name: 'Mi voz 1' } });
+    experiments.trainings.mockResolvedValue({
+      ok: true,
+      data: [{ ...finished, exported_model_id: '99999999-9999-4999-8999-999999999999' }],
+    });
+    await user.click(exportButton);
+    expect(trainings.exportModel).toHaveBeenCalledWith(finished.id, { name: 'Mi voz 1' });
+    expect(await screen.findByText(/se está exportando/)).toBeTruthy();
+    expect(await screen.findByText(/· En «Mis modelos»/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Exportar a «Mis modelos»' })).toBeNull();
+  });
+
+  it('muestra el error si no se puede exportar', async () => {
+    const user = userEvent.setup();
+    experiments.trainings.mockResolvedValue({
+      ok: true,
+      data: [
+        training({
+          job: job({}),
+          result: {
+            final_epoch: 2,
+            final_step: 44,
+            start_epoch: 1,
+            resumed: false,
+            device: 'cpu',
+            model_file: 'model_2e_44s.pth',
+            model_size_bytes: 1,
+            index_file: null,
+            started_at: '',
+            finished_at: '',
+          },
+        }),
+      ],
+    });
+    trainings.exportModel.mockResolvedValue({
+      ok: false,
+      status: 409,
+      message: 'Este entrenamiento ya está en «Mis modelos».',
+    });
+    render(<TrainingPanel />);
+    await user.click(await screen.findByRole('button', { name: 'Exportar a «Mis modelos»' }));
+    expect(await screen.findByText('Este entrenamiento ya está en «Mis modelos».')).toBeTruthy();
   });
 
   it('formatea tamaños', () => {

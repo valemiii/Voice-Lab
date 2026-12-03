@@ -29,6 +29,7 @@ describe('navegación de Voice Lab', () => {
         },
         projects: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         datasets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+        models: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         jobs: {
           list: vi.fn().mockResolvedValue({ ok: true, data: [] }),
           get: vi.fn(),

@@ -37,6 +37,14 @@ Estas decisiones registran la arquitectura definida en la guia; no implican que 
 - No repetir: `extraction.json` guarda una huella SHA-256 de (hashes de segmentos + parámetros + commit de Applio). Si coincide y los archivos siguen ahí, la API responde 200 sin crear trabajo.
 - Se ejecuta en CPU (`--gpu` no se pasa; Applio usa CPU por defecto y PyTorch está instalado en versión CPU). `extraction.json` registra `device: cpu`.
 
+## 2026-12-02 - Exportar modelo (Paso 16)
+
+- El modelo exportado es el peso de inferencia `model_<e>e_<s>s.pth` que Applio guarda al entrenar (procedimiento oficial), copiado como `models/<id>/model.pth` tras comprobar su SHA-256 contra `training.json`. Nunca se usa un checkpoint G_/D_.
+- Índice: el que creó `core.py train`; solo si falta se ejecuta `core.py index`.
+- `model.json` guarda lo que devuelve `core.py model-information` sobre la copia exportada (épocas, frecuencia, etc.) y el SHA-256 de cada archivo; si épocas o frecuencia no coinciden con el entrenamiento, la exportación falla.
+- Estado ready/invalid: sale del último trabajo de exportar o comprobar y de que los archivos sigan en su sitio. "Comprobar" no convierte audio: la conversión (Pasos 10-12) aún no está integrada, así que "probar con audio" queda pendiente.
+- Borrar un modelo borra solo `models/<id>/`; el entrenamiento de origen se conserva y se puede volver a exportar.
+
 ## 2026-12-02 - Entrenamiento (Paso 15)
 
 - Se entrena en CPU pasando `--gpu -` de forma explícita (en `rvc/train/train.py`, "-" = CPU). No hay backend de GPU validado (Pasos 10-12 pendientes); `training.json` registra `device: cpu`.
