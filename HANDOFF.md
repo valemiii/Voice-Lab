@@ -6,16 +6,20 @@ Fecha: 2026-12-03
 
 ---
 
-## >>> LEER PRIMERO: Paso 17, prueba obligatoria de la usuaria (2026-12-03) <<<
+## >>> LEER PRIMERO: trabajo en pausa en el Paso 17 (2026-12-03) <<<
 
-- Hecho por Claude: `tests/integration/` (3 pruebas con el servicio real y Applio simulado, aprobadas)
-  y `docs/INTEGRATION_REPORT.md` con la tabla de 15 puntos que la usuaria debe completar.
-- La usuaria esta entrenando un modelo nuevo (otra voz; se le recordo que necesita permiso) por
-  ratos de ~1 h con «Guardar cada» = 1. Sus pasos 2-7 del informe salen de ese recorrido.
-- Pendiente: que termine/exporte, guiarla por los puntos 8-15 del informe (uno a uno) y anotar
-  los resultados reales. No lanzar pruebas con Applio real (`VOICELAB_E2E_REAL=1`) mientras entrena.
-- Al aprobar: conclusion en el informe, quitar esta seccion, etiqueta `bloque-D`. Si algo falla,
-  NO pasar al Bloque E.
+- Puntos 1-8 de `docs/INTEGRATION_REPORT.md` aprobados con datos reales de la usuaria
+  (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s).
+- Puntos 9-15 (escuchar fuera de la app, cerrar/abrir, originales, audio corrupto, modelo
+  invalido, cancelar, matar Python): la usuaria pidio NO hacerlos a mano y seguir con el
+  desarrollo. Ya los cubren `tests/integration/`. Al retomar: marcarlos en el informe como
+  «No probado a mano (decision de la usuaria); cubierto por prueba automatica X», escribir la
+  conclusion, quitar esta seccion y crear la etiqueta `bloque-D`.
+- Siguiente: Bloque E, PASO 18 (Piper, `scripts/setup_piper.ps1`, voces en espanol con licencia
+  en THIRD_PARTY_NOTICES.md, adaptador `TextToSpeechEngine`).
+- Al retomar, ejecutar primero las pruebas: la ultima pasada completa se interrumpio a mano
+  (no fue un fallo del codigo). Ojo: `ai-service/tests` incluye pruebas con Applio real que
+  tardan bastante; no lanzarlas si la usuaria esta entrenando.
 
 ---
 

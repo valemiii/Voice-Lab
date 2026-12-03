@@ -31,14 +31,14 @@ Rellenar con lo que pase de verdad (fecha, tiempos, mensajes). «Pendiente» = n
 
 | # | Paso | Resultado esperado | Resultado |
 |---|---|---|---|
-| 1 | Abrir la app (`npm run dev` en `desktop/`) | Inicio; servicio «Disponible» | Pendiente |
-| 2 | Crear proyecto y dataset | Aparecen en «Mis proyectos de voz» | Pendiente |
-| 3 | Importar grabaciones (reparadas con Audacity) | En la tabla, «Sin avisos» o con aviso | Pendiente |
-| 4 | Preparar grabaciones | «Completado»; número de segmentos y minutos | Pendiente |
-| 5 | Extraer características (RMVPE) | «Completado» | Pendiente |
-| 6 | Entrenar (épocas, lote, tiempo por época) | Progreso real; se puede cancelar y continuar | Pendiente |
-| 7 | Exportar a «Mis modelos» | Modelo «Listo» con sus datos | Pendiente |
-| 8 | Convertir un audio externo con ese modelo | «Completado»; se escucha original y resultado | Pendiente |
+| 1 | Abrir la app (`npm run dev` en `desktop/`) | Inicio; servicio «Disponible» | Aprobado (2026-12-03) |
+| 2 | Crear proyecto y dataset | Aparecen en «Mis proyectos de voz» | Aprobado: proyectos «Ashley» y «Negro», un dataset cada uno |
+| 3 | Importar grabaciones (reparadas con Audacity) | En la tabla, «Sin avisos» o con aviso | Aprobado: «muestra negro.wav» reparada de saturación en Audacity y aceptada |
+| 4 | Preparar grabaciones | «Completado»; número de segmentos y minutos | Aprobado: «Negro» 247 segmentos, 10:32 de voz, 40 kHz; «Ashley» 79 segmentos |
+| 5 | Extraer características (RMVPE) | «Completado» | Aprobado: 247/247 (RMVPE, contentvec, CPU) |
+| 6 | Entrenar (épocas, lote, tiempo por época) | Progreso real; se puede cancelar y continuar | Aprobado: «Ashley v2» continuó de la época 2 a la 10, lote 4, 6:24–6:42 por época (56 min, CPU); «Negro» cancelado en la época 3 y retomado desde la 3 |
+| 7 | Exportar a «Mis modelos» | Modelo «Listo» con sus datos | Aprobado: «Ashley v2» Listo y comprobado |
+| 8 | Convertir un audio externo con ese modelo | «Completado»; se escucha original y resultado | Aprobado: 7 conversiones de «callatebarril.mp3» (2 s) con tono +16/+24 e índice 0,75–1; ~41 s cada una en CPU |
 | 9 | Abrir la carpeta del resultado y escucharlo fuera de la app | El `.wav` suena en el reproductor de Windows | Pendiente |
 | 10 | Cerrar la app y volver a abrirla | El modelo y las conversiones siguen ahí | Pendiente |
 | 11 | Originales intactos | Los archivos de la usuaria siguen en su sitio y suenan igual | Pendiente |
