@@ -39,14 +39,19 @@ Rellenar con lo que pase de verdad (fecha, tiempos, mensajes). «Pendiente» = n
 | 6 | Entrenar (épocas, lote, tiempo por época) | Progreso real; se puede cancelar y continuar | Aprobado: «Ashley v2» continuó de la época 2 a la 10, lote 4, 6:24–6:42 por época (56 min, CPU); «Negro» cancelado en la época 3 y retomado desde la 3 |
 | 7 | Exportar a «Mis modelos» | Modelo «Listo» con sus datos | Aprobado: «Ashley v2» Listo y comprobado |
 | 8 | Convertir un audio externo con ese modelo | «Completado»; se escucha original y resultado | Aprobado: 7 conversiones de «callatebarril.mp3» (2 s) con tono +16/+24 e índice 0,75–1; ~41 s cada una en CPU |
-| 9 | Abrir la carpeta del resultado y escucharlo fuera de la app | El `.wav` suena en el reproductor de Windows | Pendiente |
-| 10 | Cerrar la app y volver a abrirla | El modelo y las conversiones siguen ahí | Pendiente |
-| 11 | Originales intactos | Los archivos de la usuaria siguen en su sitio y suenan igual | Pendiente |
-| 12 | Audio corrupto: importar un texto renombrado a `.wav` | Rechazado con el motivo; no se copia | Pendiente |
-| 13 | Modelo inválido: renombrar `model.index` en `models/<id>/` y pulsar «Comprobar modelo» | «No válido» con el motivo; al devolver el nombre y comprobar, «Listo» | Pendiente |
-| 14 | Cancelar un trabajo (por ejemplo una conversión) | «Cancelado»; la app sigue respondiendo | Pendiente |
-| 15 | Matar el proceso Python a mano (Administrador de tareas) con un trabajo en curso | La app avisa de que el servicio terminó; al reabrir, el trabajo sale como interrumpido | Pendiente |
+| 9 | Abrir la carpeta del resultado y escucharlo fuera de la app | El `.wav` suena en el reproductor de Windows | No probado a mano (decisión de la usuaria, 2026-12-03); sin prueba automática equivalente: la prueba solo comprueba que el resultado es un WAV válido (ffprobe), no lo escucha en Windows |
+| 10 | Cerrar la app y volver a abrirla | El modelo y las conversiones siguen ahí | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_full_flow_survives_restart` (servicio cerrado y reabierto) |
+| 11 | Originales intactos | Los archivos de la usuaria siguen en su sitio y suenan igual | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_full_flow_survives_restart` (SHA-256, tamaño y fecha) |
+| 12 | Audio corrupto: importar un texto renombrado a `.wav` | Rechazado con el motivo; no se copia | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_full_flow_survives_restart` (rechazado al importar y al convertir, sin copia) |
+| 13 | Modelo inválido: renombrar `model.index` en `models/<id>/` y pulsar «Comprobar modelo» | «No válido» con el motivo; al devolver el nombre y comprobar, «Listo» | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_full_flow_survives_restart` (modelo alterado → No válido, 409 al convertir) |
+| 14 | Cancelar un trabajo (por ejemplo una conversión) | «Cancelado»; la app sigue respondiendo | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_cancel_and_kill_leave_no_processes` (entrenamiento) y `ai-service/tests/test_convert.py::test_conversion_can_be_cancelled` (conversión) |
+| 15 | Matar el proceso Python a mano (Administrador de tareas) con un trabajo en curso | La app avisa de que el servicio terminó; al reabrir, el trabajo sale como interrumpido | No probado a mano (decisión de la usuaria, 2026-12-03); cubierto por `test_cancel_and_kill_leave_no_processes` (Applio termina, trabajo interrumpido y continuable); el aviso en la ventana de Electron no tiene prueba automática |
 
 ## 3. Conclusión
 
-Pendiente de la prueba de la usuaria. Al aprobarla: etiqueta git `bloque-D`.
+Aprobado (2026-12-05). La usuaria completó con sus datos reales el recorrido principal (puntos 1-8):
+grabaciones propias → preparar → extraer → entrenar 10 épocas en CPU → exportar «Ashley v2» →
+convertir un audio externo y escucharlo en la app. Los puntos 9-15 no se probaron a mano por
+decisión suya; quedan cubiertos por las pruebas automáticas indicadas (repetidas el 2026-12-05:
+3/3 aprobadas), salvo escuchar el resultado fuera de la app y el aviso de Electron al matar Python.
+La Función B funciona. Etiqueta git `bloque-D`.

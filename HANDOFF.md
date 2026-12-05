@@ -1,25 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 17 en curso (pruebas automaticas de extremo a extremo hechas; falta la prueba obligatoria de la usuaria). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
-Fecha: 2026-12-03
-
----
-
-## >>> LEER PRIMERO: trabajo en pausa en el Paso 17 (2026-12-03) <<<
-
-- Puntos 1-8 de `docs/INTEGRATION_REPORT.md` aprobados con datos reales de la usuaria
-  (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s).
-- Puntos 9-15 (escuchar fuera de la app, cerrar/abrir, originales, audio corrupto, modelo
-  invalido, cancelar, matar Python): la usuaria pidio NO hacerlos a mano y seguir con el
-  desarrollo. Ya los cubren `tests/integration/`. Al retomar: marcarlos en el informe como
-  «No probado a mano (decision de la usuaria); cubierto por prueba automatica X», escribir la
-  conclusion, quitar esta seccion y crear la etiqueta `bloque-D`.
-- Siguiente: Bloque E, PASO 18 (Piper, `scripts/setup_piper.ps1`, voces en espanol con licencia
-  en THIRD_PARTY_NOTICES.md, adaptador `TextToSpeechEngine`).
-- Al retomar, ejecutar primero las pruebas: la ultima pasada completa se interrumpio a mano
-  (no fue un fallo del codigo). Ojo: `ai-service/tests` incluye pruebas con Applio real que
-  tardan bastante; no lanzarlas si la usuaria esta entrenando.
+Fecha: 2026-12-05
 
 ---
 
@@ -79,6 +62,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - Paso 12 (2026-12-03): investigacion en el codigo de Applio 3.7.2 (solo ROCm y ZLUDA; sin DirectML) y en fuentes de AMD: la GPU de la usuaria (1002:164C, gfx90c) no tiene via oficial en Windows -> CPU. pytest (GPU por id PCI, Windows 11, ningun backend GPU sin validar, /v1/compute, eleccion rechazada 409/422, diagnostico con medicion, fallo -> "failed" y no elegible, sin modelo) y Vitest de la tarjeta "Aceleracion". Diagnostico real de Claude con Applio y una copia de "Ashley v1": 10 s en 56,5 s en CPU.
 
+- [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
+
 - [TU PRUEBA] Paso 12 (2026-12-03): la usuaria vio la tarjeta Aceleracion (CPU disponible; GPU AMD gfx90c y DirectML no admitidas) y ejecuto el diagnostico en la app: 10 s de audio convertidos en 39,9 s en CPU (25,7 s de Applio; 3,99 s por segundo de audio) con "Ashley v1".
 
 ## Que esta simulado o pendiente
@@ -129,6 +114,9 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Pruebas API (2026-12-02) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 95 pruebas: 90 sin Applio real tras el Paso 10 y la de conversion con Applio real (5 min 28 s); las 4 reales de los Pasos 13-16 pasaron antes del Paso 10 (Pasos 5-8: base, almacenamiento, ffprobe real, cola, Job Objects, analisis de audio e importacion) |
 | Pruebas API (2026-12-03) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 96 pruebas (incluye Paso 12) |
 | Extremo a extremo (2026-12-03) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` | Aprobadas; 3 pruebas con el servicio real y Applio simulado (41 s) |
+| Pruebas API (2026-12-05) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 96 pruebas (5 de Applio real no ejecutadas) |
+| Extremo a extremo (2026-12-05) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` | Aprobadas; 3 pruebas |
+| Escritorio (2026-12-05) | `npm run lint` + `npm test` | Aprobados; 69 pruebas |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
@@ -153,7 +141,5 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. Entrenamiento real de la usuaria (~4,5 min por epoca con lote 4: 100 epocas ~7,5 h, 200 ~15 h); dejar el portatil enchufado.
-2. Paso 16: exportar el modelo (`trainings/<run>/model_<e>e_<s>s.pth` + indice) a `models/<id>/` con `model.json` (metadatos reales via `core.py model-information`, SHA-256) y pantalla "Mis modelos".
-3. La usuaria tiene ~3 min de voz; recomendar grabar hasta 10 min o mas.
-4. Pendientes: Pasos 10-12 (conversion y AMD) y la busqueda en la barra de Escuchar.
+1. Bloque E, PASO 18: Piper (`scripts/setup_piper.ps1` en `engines/piper/`, 1-2 voces en espanol de la fuente oficial con licencia y SHA-256 en `THIRD_PARTY_NOTICES.md`, adaptador `TextToSpeechEngine.synthesize_text`). [TU PRUEBA]: la usuaria genera una frase y confirma que se entiende.
+2. Pendientes: busqueda en la barra de Escuchar; la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.
