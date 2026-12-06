@@ -97,6 +97,10 @@ const emptyCopy: Record<SectionId, { title: string; description: string }> = {
   },
 };
 
+/** Secciones que leen datos del servicio: se cargan cuando está disponible (si se abren antes,
+ * sus listas fallarían una vez y no se volverían a pedir). Configuración funciona sin él. */
+const NEEDS_SERVICE: SectionId[] = ['projects', 'training', 'models', 'convert', 'tts'];
+
 export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('home');
   const [appVersion, setAppVersion] = useState('');
@@ -351,6 +355,21 @@ export default function App() {
                 </Card>
               </section>
             </>
+          ) : NEEDS_SERVICE.includes(activeSection) && serviceStatus.state !== 'available' ? (
+            <Card className="section-empty-card">
+              <EmptyState
+                title={
+                  serviceStatus.state === 'starting'
+                    ? 'Esperando al servicio de IA…'
+                    : 'El servicio de IA no está disponible'
+                }
+                description={
+                  serviceStatus.state === 'starting'
+                    ? 'Voice Lab está arrancando su servicio local. Esta sección se cargará sola en unos segundos.'
+                    : serviceStatus.message
+                }
+              />
+            </Card>
           ) : activeSection === 'projects' ? (
             <ProjectsPanel />
           ) : activeSection === 'training' ? (

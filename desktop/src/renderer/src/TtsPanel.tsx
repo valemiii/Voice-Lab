@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { TtsSynthesis, TtsVoices } from '../../shared/voice-lab-api';
+import type { TtsSynthesis, TtsVoices, VoiceModel } from '../../shared/voice-lab-api';
 import { Button, Card, ErrorState } from './components';
+import { DEFAULT_PARAMS, PitchField } from './ConversionPanel';
 import { isFinalJob, JobStatus } from './JobStatus';
 
 const MAX_CHARS = 5000;
@@ -13,6 +14,10 @@ const SPEEDS: { label: string; value: number | null }[] = [
   { label: 'Un poco más rápida', value: 0.9 },
 ];
 
+function deviceLabel(device: string | undefined): string {
+  return device === 'cpu' ? 'CPU' : 'dispositivo sin confirmar';
+}
+
 function SynthesisItem({
   synthesis,
   onFinished,
@@ -24,6 +29,8 @@ function SynthesisItem({
 }) {
   const result = synthesis.result;
   const voice = synthesis.parameters.voice_label ?? synthesis.voice_id;
+  const model = synthesis.model_name;
+  const pitch = synthesis.parameters.conversion?.pitch ?? 0;
   return (
     <li className="convert-item">
       <div className="model-header">
@@ -32,6 +39,16 @@ function SynthesisItem({
         </strong>
         <span className="prepare-hint">{new Date(synthesis.created_at).toLocaleString('es')}</span>
       </div>
+      <p className="prepare-hint">
+        Voz base «{voice}»
+        {model && (
+          <>
+            {' '}
+            → modelo «{model}» (tono {pitch > 0 ? '+' : ''}
+            {pitch})
+          </>
+        )}
+      </p>
       {!isFinalJob(synthesis.job) && (
         <JobStatus
           key={synthesis.job.id}
@@ -41,22 +58,55 @@ function SynthesisItem({
         />
       )}
       {synthesis.job.status === 'failed' && (
-        <ErrorState message={synthesis.job.error_message ?? 'No se pudo generar el audio.'} />
+        <>
+          <ErrorState message={synthesis.job.error_message ?? 'No se pudo generar el audio.'} />
+          {synthesis.failed_stage === 'conversion' && (
+            <p className="prepare-hint">
+              La voz base se generó, pero no se pudo pasar a tu voz: no se guardó ningún audio.
+            </p>
+          )}
+        </>
       )}
       {synthesis.job.status === 'cancelled' && <p className="prepare-hint">Cancelado.</p>}
       {synthesis.job.status === 'succeeded' && result && (
         <>
-          <p className="prepare-hint">
-            Voz base «{voice}» · {result.output.duration_seconds?.toFixed(1) ?? '?'} s de audio ·
-            tardó {Math.round(result.total_seconds)} s en{' '}
-            {result.device === 'cpu' ? 'CPU' : result.device}
-          </p>
-          <audio
-            controls
-            preload="none"
-            aria-label={`Audio generado con ${voice}`}
-            src={window.voiceLab.tts.fileUrl(synthesis.id)}
-          />
+          {result.conversion ? (
+            <>
+              <p className="prepare-hint">
+                Tu voz con «{model ?? result.conversion.model.name ?? 'modelo borrado'}» ·{' '}
+                {result.output.duration_seconds?.toFixed(1) ?? '?'} s de audio
+                {result.chunks && result.chunks > 1 ? ` · ${result.chunks} fragmentos` : ''} · tardó{' '}
+                {Math.round(result.total_seconds)} s en {deviceLabel(result.conversion.device)}
+              </p>
+              <audio
+                controls
+                preload="none"
+                aria-label={`Audio con tu voz (${model ?? 'modelo'})`}
+                src={window.voiceLab.tts.fileUrl(synthesis.id)}
+              />
+              <p className="prepare-hint">Voz base antes de convertir («{voice}»):</p>
+              <audio
+                controls
+                preload="none"
+                aria-label={`Voz base ${voice}`}
+                src={window.voiceLab.tts.fileUrl(synthesis.id, 'base')}
+              />
+            </>
+          ) : (
+            <>
+              <p className="prepare-hint">
+                Solo voz base «{voice}» (sin convertir) ·{' '}
+                {result.output.duration_seconds?.toFixed(1) ?? '?'} s de audio · tardó{' '}
+                {Math.round(result.total_seconds)} s en {deviceLabel(result.device)}
+              </p>
+              <audio
+                controls
+                preload="none"
+                aria-label={`Audio generado con ${voice}`}
+                src={window.voiceLab.tts.fileUrl(synthesis.id)}
+              />
+            </>
+          )}
           <div className="prepare-controls">
             <Button onClick={() => onShowResult(synthesis)}>Abrir carpeta del audio</Button>
           </div>
@@ -66,9 +116,12 @@ function SynthesisItem({
   );
 }
 
-/** Paso 18: leer un texto con una voz base de Piper (aún sin convertirlo a tu voz). */
+/** Pasos 18 y 19: leer un texto con una voz base de Piper y pasarlo a tu voz con tu modelo. */
 export function TtsPanel() {
   const [voices, setVoices] = useState<TtsVoices | null>(null);
+  const [models, setModels] = useState<VoiceModel[]>([]);
+  const [modelId, setModelId] = useState('');
+  const [pitch, setPitch] = useState(0);
   const [syntheses, setSyntheses] = useState<TtsSynthesis[]>([]);
   const [text, setText] = useState('');
   const [voiceId, setVoiceId] = useState('');
@@ -94,6 +147,16 @@ export function TtsPanel() {
         setError(result.message);
       }
     })();
+    void (async () => {
+      const result = await window.voiceLab.models.list();
+      if (result.ok) {
+        const ready = result.data.filter((model) => model.status === 'ready');
+        setModels(ready);
+        setModelId((current) => current || (ready[0]?.id ?? ''));
+      } else {
+        setError(result.message);
+      }
+    })();
     void refresh();
   }, [refresh]);
 
@@ -113,6 +176,8 @@ export function TtsPanel() {
       speaker: 0,
       length_scale: SPEEDS[speed]?.value ?? null,
       sentence_silence: pause,
+      model_id: modelId || null,
+      conversion: modelId ? { ...DEFAULT_PARAMS, pitch } : null,
     });
     setStarting(false);
     if (!result.ok) {
@@ -130,10 +195,11 @@ export function TtsPanel() {
   return (
     <div className="models-list">
       <Card className="prepare-card">
-        <h2>Texto a voz: voz base</h2>
+        <h2>Escribe tu texto</h2>
         <p>
-          Escribe un texto en español y Voice Lab lo lee con una voz base de Piper, sin internet.
-          Todavía no es tu voz: convertirla con tu modelo llegará en el siguiente paso.
+          Escribe un texto en español: Voice Lab lo lee con una voz base de Piper y, si eliges uno
+          de tus modelos, lo pasa a tu voz. Todo sin internet. Con la CPU, convertir es lento: en
+          este equipo, entre 4 y 8 s por cada segundo de audio.
         </p>
 
         <label className="convert-field">
@@ -154,6 +220,44 @@ export function TtsPanel() {
             onChange={(event) => setText(event.target.value)}
           />
         </label>
+
+        <div className="prepare-controls">
+          <label>
+            Tu modelo{' '}
+            <select
+              className="text-input"
+              aria-label="Tu modelo"
+              value={modelId}
+              disabled={locked}
+              onChange={(event) => setModelId(event.target.value)}
+            >
+              {models.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.name}
+                </option>
+              ))}
+              <option value="">Ninguno: solo la voz base</option>
+            </select>
+          </label>
+          <PitchField
+            value={pitch}
+            min={-24}
+            max={24}
+            disabled={locked || !modelId}
+            onChange={setPitch}
+          />
+        </div>
+        {models.length === 0 && (
+          <p className="prepare-hint">
+            Aún no tienes modelos listos en «Mis modelos»: solo se puede generar la voz base.
+          </p>
+        )}
+        {modelId && (
+          <p className="prepare-hint">
+            Tono: si la voz base es más grave que la tuya, súbelo (prueba entre +5 y +12); si es más
+            aguda, bájalo. Escucha la voz base y tu voz para comparar.
+          </p>
+        )}
 
         <div className="prepare-controls">
           <label>

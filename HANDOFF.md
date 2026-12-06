@@ -1,6 +1,6 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 18 cerrado (prueba de la usuaria aprobada). Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
 Fecha: 2026-12-06
 
@@ -64,6 +64,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - Paso 18 (2026-12-05, Claude): `scripts/setup_piper.ps1` instalo piper-tts 1.8.0 en `engines/piper/.venv` (Python 3.12, onnxruntime 1.22.0 CPU) y descargo es_ES-davefx-medium y es_MX-ald-medium con SHA-256 correcto. Sintesis real: 4,2 s de audio en ~4 s; frase con enes y tildes en es_MX (6,5 s de audio en 2,6 s). pytest con Piper simulado (argumentos, texto por archivo y nunca como argumento, fallo, sin audio, voz alterada, cancelar, validaciones, 503) y **con Piper real** (las dos voces, 22 050 Hz mono). Vitest de la pantalla «Texto a voz» y de la validacion IPC.
 - [TU PRUEBA] Paso 18 (2026-12-06): la usuaria uso «Texto a voz» en la app: frase con tildes y preguntas generada con «Davefx (Espana)» y con «Ald (Mexico)», tambien con velocidad «Mas lenta»; se entiende, y «Abrir carpeta del audio» abrio `outputs\tts\<id>\` con `speech.wav`. Confirmo que todo fue bien.
+- Paso 19 (2026-12-06, Claude): pytest con Piper y Applio simulados (division por frases sin perder texto, 3 fragmentos leidos y convertidos y unidos con la pausa, parametros de conversion, voz base y resultado por separado, fallo de Piper -> `tts:`, fallo de Applio / sin salida / modelo alterado -> `conversion:` sin dejar audio, cancelar, validaciones 404/409/422, borrar el modelo conserva el historial). Vitest de la pantalla (modelos listos, «Ninguno», tono, dos reproductores, fallo de conversion sin reproductores) y de la validacion IPC. **Prueba real** con Piper y Applio sobre una copia de «Ashley v2» en una carpeta temporal: texto de 499 caracteres -> 2 fragmentos -> 28,6 s de audio a 40 kHz en 218 s en CPU (Piper 10,6 s; Applio 155 s; ~7,6 s por segundo de audio). Primer intento de la usuaria (2026-12-06): «Tu modelo» solo mostraba «Ninguno» porque abrio la seccion mientras el servicio arrancaba (reproducido por Claude con Electron real y depuracion remota). Corregido en App: las secciones que usan el servicio esperan a que este disponible; comprobado con Electron real (al entrar durante el arranque sale «Esperando al servicio de IA…» y luego negrov1, Ashley v2 y Ashley v1).
+- [TU PRUEBA] Paso 19 (2026-12-06): la usuaria genero en la app 3 audios con su modelo, todos «Completado» en CPU con tono 0: «ola mundo» y «ola mundo soi negro» con negrov1 (1,06 s y 1,56 s) y «hola soy la ashley» con Ashley v2 (1,46 s). Descargo uno y pidio pasarlo a MP3 (lo hizo Claude con FFmpeg fuera de la app). Dijo «continua»; no comento la calidad del sonido. No probo textos largos (varios fragmentos) en la app: lo cubren pytest y la prueba real de Claude.
 
 - [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
 
@@ -79,7 +81,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Pasos 10-11, con pantalla) integrados. Piper integrado (Paso 18) solo como voz base: la conversion del TTS a la voz de la usuaria es el Paso 19.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Pasos 10-11, con pantalla) integrados. Piper integrado (Paso 18) y Funcion A (Paso 19: Piper -> modelo de la usuaria). Cada fragmento de texto relanza Applio (carga el modelo cada vez): textos largos tardan mas; el Paso 22 puede optimizarlo.
 - Piper es GPL-3.0: antes de empaquetarlo en el instalador (Paso 24) hay que cumplir sus condiciones (ver THIRD_PARTY_NOTICES.md).
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
@@ -124,6 +126,10 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Escritorio (2026-12-05) | `npm run lint` + `npm test` | Aprobados; 69 pruebas |
 | Pruebas API (2026-12-06) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 107 pruebas tras corregir `test_database.py`, que aun esperaba la migracion 0006 y no la 0007 del Paso 18 (5 de Applio real no ejecutadas) |
 | Escritorio (2026-12-06) | `npm run lint` + `npm test` | Aprobados; 76 pruebas |
+| Pruebas API (2026-12-06, Paso 19) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 114 pruebas (5 de Applio real no ejecutadas) |
+| Extremo a extremo (2026-12-06) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` (desde la raiz) | Aprobadas; 3 pruebas |
+| Escritorio (2026-12-06, Paso 19) | `npm run lint` + `npm test` + `npm run build` | Aprobados; 82 pruebas (incluye la espera al servicio) |
+| Migracion 0008 | `alembic upgrade head` + `alembic check` + `downgrade 0007` + `upgrade head` en carpeta temporal | Aprobado; sin diferencias |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
@@ -149,5 +155,5 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. PASO 19: Funcion A en la pantalla «Texto a voz»: Piper -> WAV base -> conversion con su modelo -> WAV final; decir si fallo el TTS o la conversion; textos largos por frases.
+1. PASO 20: reproductor (play/pausa, barra, volumen, alternar original/resultado) e Historial con filtros; arreglar de paso la busqueda en la barra (`serveMedia` sin respuestas 206).
 2. Pendientes: busqueda en la barra de Escuchar; la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.

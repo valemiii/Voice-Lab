@@ -318,6 +318,15 @@ export interface TtsInput {
   /** null = el valor que trae la voz; mayor que 1 = más lento. */
   length_scale: number | null;
   sentence_silence: number;
+  /** Paso 19: convertir la voz base con este modelo de «Mis modelos» (null = solo voz base). */
+  model_id: string | null;
+  conversion: ConversionParams | null;
+}
+
+interface TtsAudio {
+  file: string;
+  duration_seconds: number | null;
+  sample_rate: number | null;
 }
 
 /** Contenido de outputs/tts/<id>/tts.json. */
@@ -325,9 +334,18 @@ export interface TtsResult {
   engine_version: string;
   device: string;
   voice: { id: string; label: string; language: string; license: string };
-  output: { file: string; duration_seconds: number | null; sample_rate: number | null };
+  output: TtsAudio;
   engine_seconds: number;
   total_seconds: number;
+  /** Paso 19, solo si se convirtió con un modelo. */
+  chunks?: number;
+  base?: TtsAudio;
+  conversion?: {
+    device: string;
+    parameters: ConversionParams & { embedder: string | null };
+    model: { id: string; name: string | null };
+    engine_seconds: number;
+  };
 }
 
 export interface TtsSynthesis {
@@ -335,8 +353,15 @@ export interface TtsSynthesis {
   engine: string;
   voice_id: string;
   text: string;
-  parameters: Omit<TtsInput, 'text' | 'voice_id'> & { voice_label?: string };
+  parameters: Pick<TtsInput, 'speaker' | 'length_scale' | 'sentence_silence'> & {
+    voice_label?: string;
+    conversion?: ConversionParams;
+  };
   job: Job;
+  model_id: string | null;
+  model_name: string | null;
+  /** Qué parte falló: la voz base (Piper) o la conversión con el modelo (Applio). */
+  failed_stage: 'tts' | 'conversion' | null;
   created_at: string;
   output_path: string | null;
   duration_seconds: number | null;
@@ -488,12 +513,12 @@ export interface VoiceLabApi {
   };
   tts: {
     voices: () => Promise<ApiResult<TtsVoices>>;
-    /** Lee el texto con una voz base (trabajo de la cola). */
+    /** Lee el texto con una voz base y, si se elige un modelo, lo convierte (trabajo de la cola). */
     start: (input: TtsInput) => Promise<ApiResult<TtsSynthesis>>;
     list: () => Promise<ApiResult<TtsSynthesis[]>>;
     get: (id: string) => Promise<ApiResult<TtsSynthesis>>;
-    /** URL reproducible del audio generado (protocolo voicelab-media). */
-    fileUrl: (id: string) => string;
+    /** URL reproducible del resultado o de la voz base antes de convertir (voicelab-media). */
+    fileUrl: (id: string, which?: 'output' | 'base') => string;
     showResult: (id: string) => Promise<ApiResult<null>>;
   };
 }

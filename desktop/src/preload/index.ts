@@ -88,7 +88,8 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     start: (input) => ipcRenderer.invoke('tts:start', input),
     list: () => ipcRenderer.invoke('tts:list'),
     get: (id) => ipcRenderer.invoke('tts:get', id),
-    fileUrl: (id) => `voicelab-media://tts/${encodeURIComponent(id)}`,
+    fileUrl: (id, which = 'output') =>
+      `voicelab-media://tts/${encodeURIComponent(id)}${which === 'base' ? '/base' : ''}`,
     showResult: (id) => ipcRenderer.invoke('tts:show-result', id),
   }),
 } satisfies VoiceLabApi);

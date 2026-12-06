@@ -226,6 +226,13 @@ class TtsSynthesis(Base):
     output_path: Mapped[str | None] = mapped_column(String(512))
     duration_seconds: Mapped[float | None] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Paso 19: modelo con el que se convirtió (None = solo voz base). Borrar el modelo conserva el
+    # registro; su nombre queda en parameters_json.
+    voice_model_id: Mapped[str | None] = mapped_column(
+        ForeignKey("voice_models.id", ondelete="SET NULL", name="fk_tts_syntheses_voice_model_id_voice_models"),
+        index=True,
+        nullable=True,
+    )
 
 
 class AudioAsset(Base):

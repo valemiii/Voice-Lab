@@ -275,6 +275,16 @@ class ComputeInfo(BaseModel):
     diagnostics_job: JobRead | None
 
 
+class TtsConversion(_Input):
+    """Parámetros de la conversión con tu modelo (mismos rangos que ConversionCreate)."""
+
+    pitch: int = Field(default=0, ge=-24, le=24)
+    f0_method: Literal["rmvpe", "fcpe", "crepe"] = "rmvpe"
+    index_rate: float = Field(default=0.3, ge=0, le=1)
+    protect: float = Field(default=0.33, ge=0, le=0.5)
+    volume_envelope: float = Field(default=1.0, ge=0, le=1)
+
+
 class TtsCreate(_Input):
     """Leer un texto con una voz base de Piper (Paso 18). Rangos elegidos por Voice Lab."""
 
@@ -284,6 +294,9 @@ class TtsCreate(_Input):
     # None = el valor que trae la voz. Mayor que 1 = más lento.
     length_scale: float | None = Field(default=None, ge=0.5, le=2.0)
     sentence_silence: float = Field(default=0.0, ge=0, le=2)
+    # Paso 19: si se indica, la voz base se convierte con este modelo de «Mis modelos».
+    model_id: UUID | None = None
+    conversion: TtsConversion | None = None
 
 
 class TtsRead(BaseModel):
@@ -293,6 +306,11 @@ class TtsRead(BaseModel):
     text: str
     parameters: dict[str, Any]
     job: JobRead
+    # Paso 19: modelo destino (None si fue solo voz base o si se borró el modelo).
+    model_id: str | None = None
+    model_name: str | None = None
+    # Si el trabajo falló: "tts" (voz base) o "conversion" (tu modelo); None si no se sabe.
+    failed_stage: Literal["tts", "conversion"] | None = None
     created_at: datetime
     output_path: str | None = None
     duration_seconds: float | None = None

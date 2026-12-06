@@ -83,7 +83,7 @@ function Slider({
 }
 
 /** Campo de tono: deja escribir "-" o borrar sin saltar a 0; solo aplica enteros en rango. */
-function PitchField({
+export function PitchField({
   value,
   min,
   max,

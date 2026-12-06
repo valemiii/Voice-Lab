@@ -162,13 +162,16 @@ function mediaLocation(url: URL): string | null {
   if (url.hostname === 'tts' && parts.length === 1) {
     return `/v1/tts/${requireId(parts[0])}/file`;
   }
+  if (url.hostname === 'tts' && parts.length === 2 && parts[1] === 'base') {
+    return `/v1/tts/${requireId(parts[0])}/file?which=base`;
+  }
   return null;
 }
 
 /**
  * voicelab-media://dataset-file/<datasetId>/<fileId> -> copia interna de una grabación.
  * voicelab-media://conversion/<id>/input|output -> copia de entrada o resultado de una conversión.
- * voicelab-media://tts/<id> -> audio generado por texto a voz.
+ * voicelab-media://tts/<id> -> audio generado por texto a voz (/base: voz base antes de convertir).
  */
 async function serveMedia(request: Request): Promise<Response> {
   try {

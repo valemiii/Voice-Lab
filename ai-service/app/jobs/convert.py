@@ -43,6 +43,29 @@ def output_name(original_name: str, model_name: str) -> str:
     return f"{clean(Path(original_name).stem, 'audio')} - {clean(model_name, 'modelo')}.wav"
 
 
+def check_exported_model(data_dir: Path, model_id: str) -> tuple[Path, dict[str, Any]]:
+    """Carpeta y model.json de un modelo de «Mis modelos» si sus archivos no cambiaron (SHA-256)."""
+    model_dir = safe_path(data_dir, "models", model_id)
+    record = read_json(model_dir / METADATA_FILE)
+    if not record or not isinstance(record.get("files"), dict):
+        raise JobFailure("invalid_model", "Falta model.json del modelo o está dañado.")
+    for file_name in (MODEL_FILE, INDEX_FILE):
+        path = model_dir / file_name
+        expected = record["files"].get(file_name, {}).get("sha256")
+        if not path.is_file() or sha256_of(path) != expected:
+            raise JobFailure("invalid_model", f"{file_name} falta o cambió desde que se exportó el modelo.")
+    return model_dir, record
+
+
+def model_summary(model_id: str, record: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": model_id,
+        "name": record.get("name"),
+        "model_sha256": record["files"][MODEL_FILE]["sha256"],
+        "index_sha256": record["files"][INDEX_FILE]["sha256"],
+    }
+
+
 def convert_audio_job(context: JobContext, params: dict[str, Any]) -> None:
     data_dir = Path(params["data_dir"])
     conversion_id = str(params["conversion_id"])
@@ -57,15 +80,7 @@ def convert_audio_job(context: JobContext, params: dict[str, Any]) -> None:
 
     # 1. El modelo, tal como se exportó.
     context.progress(None, "Comprobando", "Comprobando el modelo (SHA-256)")
-    model_dir = safe_path(data_dir, "models", model_id)
-    record = read_json(model_dir / METADATA_FILE)
-    if not record or not isinstance(record.get("files"), dict):
-        raise JobFailure("invalid_model", "Falta model.json del modelo o está dañado.")
-    for file_name in (MODEL_FILE, INDEX_FILE):
-        path = model_dir / file_name
-        expected = record["files"].get(file_name, {}).get("sha256")
-        if not path.is_file() or sha256_of(path) != expected:
-            raise JobFailure("invalid_model", f"{file_name} falta o cambió desde que se exportó el modelo.")
+    model_dir, record = check_exported_model(data_dir, model_id)
     context.check_cancelled()
 
     # 2. La copia del audio de entrada.
@@ -125,12 +140,7 @@ def convert_audio_job(context: JobContext, params: dict[str, Any]) -> None:
                 "volume_envelope": settings.volume_envelope,
                 "embedder": record.get("applio", {}).get("embedder"),
             },
-            "model": {
-                "id": model_id,
-                "name": record.get("name"),
-                "model_sha256": record["files"][MODEL_FILE]["sha256"],
-                "index_sha256": record["files"][INDEX_FILE]["sha256"],
-            },
+            "model": model_summary(model_id, record),
             "input": {
                 "original_name": params["original_name"],
                 "stored_path": params["input_path"],

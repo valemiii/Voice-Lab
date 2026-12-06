@@ -3,6 +3,7 @@ import type {
   ApiFieldError,
   ApiResult,
   ConversionInput,
+  ConversionParams,
   DatasetInput,
   ExtractInput,
   ModelExportInput,
@@ -164,14 +165,21 @@ export function toConversionInput(value: unknown): ConversionInput {
   if (!isAudioPath(source)) {
     throw new InvalidIpcArgument('Formato no admitido. Usa WAV, MP3, FLAC o M4A.');
   }
-  if (!F0_METHODS.includes(input.f0_method as ConversionInput['f0_method'])) {
-    throw new InvalidIpcArgument('Método de tono inválido');
-  }
   return {
     model_id: requireId(input.model_id),
     source_path: source,
+    ...toConversionParams(input),
+  };
+}
+
+/** Parámetros de conversión con los rangos del `--help` de Applio (Pasos 10 y 19). */
+function toConversionParams(input: Record<string, unknown>): ConversionParams {
+  if (!F0_METHODS.includes(input.f0_method as ConversionParams['f0_method'])) {
+    throw new InvalidIpcArgument('Método de tono inválido');
+  }
+  return {
     pitch: requireInteger(input.pitch, -24, 24, 'Tono'),
-    f0_method: input.f0_method as ConversionInput['f0_method'],
+    f0_method: input.f0_method as ConversionParams['f0_method'],
     index_rate: requireNumber(input.index_rate, 0, 1, 'Intensidad del índice'),
     protect: requireNumber(input.protect, 0, 0.5, 'Protección de consonantes'),
     volume_envelope: requireNumber(input.volume_envelope, 0, 1, 'Envolvente de volumen'),
@@ -253,7 +261,7 @@ export async function guardIpc<T>(handler: () => Promise<ApiResult<T>>): Promise
 const TTS_MAX_CHARS = 5000;
 const VOICE_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
 
-/** Texto a voz (Paso 18): mismos límites que el servicio. */
+/** Texto a voz (Pasos 18 y 19): mismos límites que el servicio. */
 export function toTtsInput(value: unknown): TtsInput {
   const input = requireObject(value);
   if (typeof input.text !== 'string' || input.text.trim() === '') {
@@ -265,6 +273,8 @@ export function toTtsInput(value: unknown): TtsInput {
   if (typeof input.voice_id !== 'string' || !VOICE_PATTERN.test(input.voice_id)) {
     throw new InvalidIpcArgument('Voz inválida');
   }
+  const modelId =
+    input.model_id === null || input.model_id === undefined ? null : requireId(input.model_id);
   return {
     text: input.text,
     voice_id: input.voice_id,
@@ -272,5 +282,7 @@ export function toTtsInput(value: unknown): TtsInput {
     length_scale:
       input.length_scale === null ? null : requireNumber(input.length_scale, 0.5, 2, 'Velocidad'),
     sentence_silence: requireNumber(input.sentence_silence, 0, 2, 'Pausa entre frases'),
+    model_id: modelId,
+    conversion: modelId === null ? null : toConversionParams(requireObject(input.conversion)),
   };
 }

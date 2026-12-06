@@ -68,6 +68,7 @@ from app.schemas import (
     TrainingCreate,
     TrainingPlan,
     TrainingRead,
+    TtsConversion,
     TtsCreate,
     TtsRead,
 )
@@ -1023,13 +1024,19 @@ def _tts_read(request: Request, session: Session, synthesis: TtsSynthesis) -> Tt
             synthesis.output_path = f"outputs/tts/{synthesis.id}/{result['output']['file']}"
             synthesis.duration_seconds = result["output"]["duration_seconds"]
             session.commit()
+    parameters = dict(synthesis.parameters_json)
+    model_name = parameters.pop("model_name", None)
+    stage = (job.error_code or "").split(":", 1)[0] if job.status == "failed" else None
     return TtsRead(
         id=synthesis.id,
         engine=synthesis.engine,
         voice_id=synthesis.voice_id,
         text=synthesis.text,
-        parameters=dict(synthesis.parameters_json),
+        parameters=parameters,
         job=JobRead.model_validate(job),
+        model_id=synthesis.voice_model_id,
+        model_name=model_name,
+        failed_stage=stage if stage in ("tts", "conversion") else None,
         created_at=synthesis.created_at,
         output_path=synthesis.output_path,
         duration_seconds=synthesis.duration_seconds,
@@ -1039,8 +1046,16 @@ def _tts_read(request: Request, session: Session, synthesis: TtsSynthesis) -> Tt
 
 @router.post("/tts", response_model=TtsRead, status_code=status.HTTP_202_ACCEPTED)
 def start_tts(payload: TtsCreate, request: Request, session: DbSession) -> TtsRead:
-    """Lanza el trabajo `synthesize_text` (Piper) con una voz del catálogo instalada."""
+    """Lanza `synthesize_text` (solo voz base de Piper) o, con `model_id`, `synthesize_with_model`
+    (Paso 19: voz base convertida con un modelo de «Mis modelos»)."""
     engine = _piper_or_503()
+    model = None
+    if payload.model_id is not None:
+        model = _get_or_404(session, VoiceModel, payload.model_id, "Modelo")
+        state = _model_read(request, session, model)
+        if state.status != "ready":
+            raise HTTPException(status_code=409, detail=state.problem or "El modelo no está listo todavía.")
+        _applio_or_503()
     voice = next((v for v in engine.list_voices() if v.id == payload.voice_id), None)
     if voice is None:
         raise HTTPException(status_code=404, detail="Esa voz no está en el catálogo.")
@@ -1053,23 +1068,30 @@ def start_tts(payload: TtsCreate, request: Request, session: DbSession) -> TtsRe
         raise HTTPException(status_code=422, detail="El texto está vacío.")
     settings = payload.model_dump(include={"speaker", "length_scale", "sentence_silence"})
     synthesis_id = new_id()
-    job_id = _jobs(request).submit(
-        "synthesize_text",
-        {
-            "data_dir": str(request.app.state.settings.data_dir),
-            "synthesis_id": synthesis_id,
-            "text": text,
-            "voice_id": voice.id,
-            "settings": settings,
-        },
-    )
+    job_params = {
+        "data_dir": str(request.app.state.settings.data_dir),
+        "synthesis_id": synthesis_id,
+        "text": text,
+        "voice_id": voice.id,
+        "settings": settings,
+    }
+    stored = {**settings, "voice_label": voice.label}
+    if model is None:
+        job_id = _jobs(request).submit("synthesize_text", job_params)
+    else:
+        conversion = (payload.conversion or TtsConversion()).model_dump()
+        job_id = _jobs(request).submit(
+            "synthesize_with_model", {**job_params, "model_id": model.id, "conversion": conversion}
+        )
+        stored = {**stored, "conversion": conversion, "model_name": model.name}
     synthesis = TtsSynthesis(
         id=synthesis_id,
         job_id=job_id,
         engine=engine.name,
         voice_id=voice.id,
         text=text,
-        parameters_json={**settings, "voice_label": voice.label},
+        parameters_json=stored,
+        voice_model_id=model.id if model else None,
     )
     session.add(synthesis)
     session.commit()
@@ -1088,13 +1110,27 @@ def get_tts(synthesis_id: UUID, request: Request, session: DbSession) -> TtsRead
 
 
 @router.get("/tts/{synthesis_id}/file")
-def tts_file_location(synthesis_id: UUID, request: Request, session: DbSession) -> dict[str, str]:
-    """Ruta absoluta del audio generado (para escucharlo y abrir su carpeta)."""
+def tts_file_location(
+    synthesis_id: UUID,
+    request: Request,
+    session: DbSession,
+    which: Literal["output", "base"] = "output",
+) -> dict[str, str]:
+    """Ruta absoluta del audio generado (para escucharlo y abrir su carpeta).
+
+    `which=base`: la voz base de Piper antes de convertirla (solo si se convirtió con un modelo).
+    """
     synthesis = _get_or_404(session, TtsSynthesis, synthesis_id, "Síntesis")
-    _tts_read(request, session, synthesis)
+    read = _tts_read(request, session, synthesis)
     if synthesis.output_path is None:
         raise HTTPException(status_code=404, detail="La síntesis todavía no tiene resultado.")
-    path = from_relative(request.app.state.settings, synthesis.output_path)
+    relative_path = synthesis.output_path
+    if which == "base":
+        base = (read.result or {}).get("base")
+        if not base:
+            raise HTTPException(status_code=404, detail="Esta síntesis no se convirtió: no hay voz base aparte.")
+        relative_path = f"outputs/tts/{synthesis.id}/{base['file']}"
+    path = from_relative(request.app.state.settings, relative_path)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="El archivo ya no está en la carpeta de datos.")
     return {"path": str(path)}

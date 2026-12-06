@@ -40,8 +40,30 @@ describe('validación de argumentos IPC', () => {
       speaker: 0,
       length_scale: null,
       sentence_silence: 0.2,
+      model_id: null,
+      conversion: null,
     });
     expect(toTtsInput({ ...good, length_scale: 1.35 }).length_scale).toBe(1.35);
+    // Paso 19: con modelo, los parámetros de conversión se validan como en «Convertir audio».
+    const conversion = {
+      pitch: 7,
+      f0_method: 'rmvpe',
+      index_rate: 0.3,
+      protect: 0.33,
+      volume_envelope: 1,
+    };
+    const withModel = { ...good, model_id: '11111111-1111-4111-8111-111111111111', conversion };
+    expect(toTtsInput(withModel)).toMatchObject({ model_id: withModel.model_id, conversion });
+    expect(toTtsInput({ ...good, conversion }).conversion).toBeNull();
+    for (const bad of [
+      { model_id: '../modelo' },
+      { conversion: null },
+      { conversion: { ...conversion, pitch: 25 } },
+      { conversion: { ...conversion, f0_method: 'otro' } },
+      { conversion: { ...conversion, index_rate: 2 } },
+    ]) {
+      expect(() => toTtsInput({ ...withModel, ...bad })).toThrow(InvalidIpcArgument);
+    }
     for (const bad of [
       { text: '   ' },
       { text: 'x'.repeat(5001) },

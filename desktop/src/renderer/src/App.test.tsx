@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Job } from '../../shared/voice-lab-api';
@@ -192,5 +192,32 @@ describe('navegación de Voice Lab', () => {
     expect(screen.getByText('Cancelado')).toBeTruthy();
     const start = screen.getByRole('button', { name: 'Iniciar trabajo de prueba' });
     expect((start as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('espera al servicio antes de cargar una sección y luego la carga sola', async () => {
+    const user = userEvent.setup();
+    let notify: (status: { state: string; message: string }) => void = () => undefined;
+    const api = window.voiceLab as unknown as Record<string, unknown> & {
+      models: { list: ReturnType<typeof vi.fn> };
+      tts: Record<string, ReturnType<typeof vi.fn>>;
+    };
+    api.getAiServiceStatus = vi
+      .fn()
+      .mockResolvedValue({ state: 'starting', message: 'Iniciando servicio…' });
+    api.onAiServiceStatus = vi.fn((callback: typeof notify) => {
+      notify = callback;
+      return () => undefined;
+    });
+    api.models.list.mockResolvedValue({
+      ok: true,
+      data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'Ashley v2', status: 'ready' }],
+    });
+    render(<App />);
+    await user.click(screen.getByRole('button', { name: /Texto a voz/ }));
+    expect(await screen.findByText('Esperando al servicio de IA…')).toBeTruthy();
+    expect(api.models.list).not.toHaveBeenCalled();
+
+    act(() => notify({ state: 'available', message: 'Servicio de IA disponible' }));
+    expect(await screen.findByRole('option', { name: 'Ashley v2' })).toBeTruthy();
+    expect(screen.queryByText('Esperando al servicio de IA…')).toBeNull();
   });
 });
