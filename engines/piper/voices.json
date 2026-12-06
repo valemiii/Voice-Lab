@@ -1,0 +1,38 @@
+{
+  "source": "https://huggingface.co/rhasspy/piper-voices",
+  "revision": "0e65c26a78e9a841beb05f417d0240aca74d38cb",
+  "voices": [
+    {
+      "id": "es_ES-davefx-medium",
+      "label": "Davefx (España)",
+      "language": "es_ES",
+      "license": "CC0 (dataset); repositorio de voces: MIT",
+      "files": {
+        "model": {
+          "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+          "sha256": "d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07"
+        },
+        "config": {
+          "path": "es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+          "sha256": "7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256"
+        }
+      }
+    },
+    {
+      "id": "es_MX-ald-medium",
+      "label": "Ald (México)",
+      "language": "es_MX",
+      "license": "Unlicense (dataset); repositorio de voces: MIT",
+      "files": {
+        "model": {
+          "path": "es/es_MX/ald/medium/es_MX-ald-medium.onnx",
+          "sha256": "6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10"
+        },
+        "config": {
+          "path": "es/es_MX/ald/medium/es_MX-ald-medium.onnx.json",
+          "sha256": "94bd0137c7736b2b13ec5c04943e4a0a121b2793ad4bf20c64d625365839edc9"
+        }
+      }
+    }
+  ]
+}

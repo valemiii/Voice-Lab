@@ -20,6 +20,8 @@ from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
 from app.engines.compute import BACKENDS, detect_hardware, list_supported_backends, ram_bytes
 from app.engines.conversion.applio_adapter import ApplioConversionEngine
+from app.engines.tts.piper_adapter import PiperNotInstalled, PiperTtsEngine, locate_piper, normalize_text
+from app.jobs import tts as tts_job
 from app.jobs.diagnostics import REPORT_FILE
 from app.jobs.convert import RESULT_FILE
 from app.jobs.export import INDEX_FILE, METADATA_FILE, MODEL_FILE
@@ -36,6 +38,7 @@ from app.models import (
     ModelStatus,
     Project,
     TrainingRun,
+    TtsSynthesis,
     VoiceModel,
     new_id,
 )
@@ -65,6 +68,8 @@ from app.schemas import (
     TrainingCreate,
     TrainingPlan,
     TrainingRead,
+    TtsCreate,
+    TtsRead,
 )
 from app.storage import (
     AudioValidationError,
@@ -985,3 +990,111 @@ def run_diagnostics(request: Request, session: DbSession) -> ComputeInfo:
     session.merge(AppSetting(key="compute_diagnostics_job", value=job_id))
     session.commit()
     return _compute_info(request, session)
+
+
+# --- Texto a voz con una voz base (Paso 18) ---------------------------------------------
+
+
+def _piper_or_503() -> PiperTtsEngine:
+    try:
+        return PiperTtsEngine(locate_piper())
+    except PiperNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+
+
+@router.get("/tts/voices")
+def tts_voices() -> dict:
+    """Voces del catálogo de Piper con su licencia y si están instaladas."""
+    engine = _piper_or_503()
+    try:
+        voices = [voice.to_dict() for voice in engine.list_voices()]
+    except PiperNotInstalled as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from None
+    return {"engine": engine.name, "engine_version": engine.version, "device": "cpu", "voices": voices}
+
+
+def _tts_read(request: Request, session: Session, synthesis: TtsSynthesis) -> TtsRead:
+    job = _get_or_404(session, Job, UUID(synthesis.job_id), "Trabajo")
+    result = None
+    if job.status == "succeeded":
+        folder = safe_path(request.app.state.settings.data_dir, "outputs", "tts", synthesis.id)
+        result = read_json(folder / tts_job.RESULT_FILE)
+        if result and synthesis.output_path is None:
+            synthesis.output_path = f"outputs/tts/{synthesis.id}/{result['output']['file']}"
+            synthesis.duration_seconds = result["output"]["duration_seconds"]
+            session.commit()
+    return TtsRead(
+        id=synthesis.id,
+        engine=synthesis.engine,
+        voice_id=synthesis.voice_id,
+        text=synthesis.text,
+        parameters=dict(synthesis.parameters_json),
+        job=JobRead.model_validate(job),
+        created_at=synthesis.created_at,
+        output_path=synthesis.output_path,
+        duration_seconds=synthesis.duration_seconds,
+        result=result,
+    )
+
+
+@router.post("/tts", response_model=TtsRead, status_code=status.HTTP_202_ACCEPTED)
+def start_tts(payload: TtsCreate, request: Request, session: DbSession) -> TtsRead:
+    """Lanza el trabajo `synthesize_text` (Piper) con una voz del catálogo instalada."""
+    engine = _piper_or_503()
+    voice = next((v for v in engine.list_voices() if v.id == payload.voice_id), None)
+    if voice is None:
+        raise HTTPException(status_code=404, detail="Esa voz no está en el catálogo.")
+    if not voice.installed:
+        raise HTTPException(status_code=409, detail=voice.problem or "La voz no está instalada.")
+    if payload.speaker >= voice.speakers:
+        raise HTTPException(status_code=422, detail=f"La voz solo tiene {voice.speakers} hablante(s).")
+    text = normalize_text(payload.text)
+    if not text:
+        raise HTTPException(status_code=422, detail="El texto está vacío.")
+    settings = payload.model_dump(include={"speaker", "length_scale", "sentence_silence"})
+    synthesis_id = new_id()
+    job_id = _jobs(request).submit(
+        "synthesize_text",
+        {
+            "data_dir": str(request.app.state.settings.data_dir),
+            "synthesis_id": synthesis_id,
+            "text": text,
+            "voice_id": voice.id,
+            "settings": settings,
+        },
+    )
+    synthesis = TtsSynthesis(
+        id=synthesis_id,
+        job_id=job_id,
+        engine=engine.name,
+        voice_id=voice.id,
+        text=text,
+        parameters_json={**settings, "voice_label": voice.label},
+    )
+    session.add(synthesis)
+    session.commit()
+    return _tts_read(request, session, synthesis)
+
+
+@router.get("/tts", response_model=list[TtsRead])
+def list_tts(request: Request, session: DbSession, limit: Annotated[int, Query(ge=1, le=200)] = 20) -> list[TtsRead]:
+    query = select(TtsSynthesis).order_by(literal_column("tts_syntheses.rowid").desc()).limit(limit)
+    return [_tts_read(request, session, item) for item in list(session.scalars(query))]
+
+
+@router.get("/tts/{synthesis_id}", response_model=TtsRead)
+def get_tts(synthesis_id: UUID, request: Request, session: DbSession) -> TtsRead:
+    return _tts_read(request, session, _get_or_404(session, TtsSynthesis, synthesis_id, "Síntesis"))
+
+
+@router.get("/tts/{synthesis_id}/file")
+def tts_file_location(synthesis_id: UUID, request: Request, session: DbSession) -> dict[str, str]:
+    """Ruta absoluta del audio generado (para escucharlo y abrir su carpeta)."""
+    synthesis = _get_or_404(session, TtsSynthesis, synthesis_id, "Síntesis")
+    _tts_read(request, session, synthesis)
+    if synthesis.output_path is None:
+        raise HTTPException(status_code=404, detail="La síntesis todavía no tiene resultado.")
+    path = from_relative(request.app.state.settings, synthesis.output_path)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="El archivo ya no está en la carpeta de datos.")
+    return {"path": str(path)}

@@ -15,6 +15,7 @@ import {
   toPrepareInput,
   toProjectInput,
   toTrainingInput,
+  toTtsInput,
   trainingPlanQuery,
 } from './service-api';
 
@@ -24,6 +25,39 @@ const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validación de argumentos IPC', () => {
+  it('valida el texto a voz (mismos límites que el servicio)', () => {
+    const good = {
+      text: 'Hola, ¿qué tal?',
+      voice_id: 'es_ES-davefx-medium',
+      speaker: 0,
+      length_scale: null,
+      sentence_silence: 0.2,
+      otro: 'se ignora',
+    };
+    expect(toTtsInput(good)).toEqual({
+      text: 'Hola, ¿qué tal?',
+      voice_id: 'es_ES-davefx-medium',
+      speaker: 0,
+      length_scale: null,
+      sentence_silence: 0.2,
+    });
+    expect(toTtsInput({ ...good, length_scale: 1.35 }).length_scale).toBe(1.35);
+    for (const bad of [
+      { text: '   ' },
+      { text: 'x'.repeat(5001) },
+      { text: 5 },
+      { voice_id: '../voces' },
+      { voice_id: '' },
+      { speaker: -1 },
+      { speaker: 0.5 },
+      { length_scale: 3 },
+      { length_scale: undefined },
+      { sentence_silence: 2.5 },
+    ]) {
+      expect(() => toTtsInput({ ...good, ...bad })).toThrow(InvalidIpcArgument);
+    }
+  });
+
   it('valida la elección de backend', () => {
     expect(toBackendChoice('amd_gpu')).toEqual({ backend: 'amd_gpu' });
     for (const bad of ['', 'CPU', '../x', 'a'.repeat(41), 5, null]) {

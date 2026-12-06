@@ -273,3 +273,28 @@ class ComputeInfo(BaseModel):
     # Contenido de <datos>/hardware_report.json (último diagnóstico), si existe.
     report: dict[str, Any] | None
     diagnostics_job: JobRead | None
+
+
+class TtsCreate(_Input):
+    """Leer un texto con una voz base de Piper (Paso 18). Rangos elegidos por Voice Lab."""
+
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+    voice_id: Annotated[str, StringConstraints(min_length=1, max_length=120, pattern=r"^[A-Za-z0-9_\-]+$")]
+    speaker: int = Field(default=0, ge=0, le=999)
+    # None = el valor que trae la voz. Mayor que 1 = más lento.
+    length_scale: float | None = Field(default=None, ge=0.5, le=2.0)
+    sentence_silence: float = Field(default=0.0, ge=0, le=2)
+
+
+class TtsRead(BaseModel):
+    id: str
+    engine: str
+    voice_id: str
+    text: str
+    parameters: dict[str, Any]
+    job: JobRead
+    created_at: datetime
+    output_path: str | None = None
+    duration_seconds: float | None = None
+    # Contenido de tts.json cuando existe.
+    result: dict[str, Any] | None = None

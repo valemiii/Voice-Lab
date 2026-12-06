@@ -1,8 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 18 cerrado (prueba de la usuaria aprobada). Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
-Fecha: 2026-12-05
+Fecha: 2026-12-06
 
 ---
 
@@ -62,6 +62,9 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 - Paso 12 (2026-12-03): investigacion en el codigo de Applio 3.7.2 (solo ROCm y ZLUDA; sin DirectML) y en fuentes de AMD: la GPU de la usuaria (1002:164C, gfx90c) no tiene via oficial en Windows -> CPU. pytest (GPU por id PCI, Windows 11, ningun backend GPU sin validar, /v1/compute, eleccion rechazada 409/422, diagnostico con medicion, fallo -> "failed" y no elegible, sin modelo) y Vitest de la tarjeta "Aceleracion". Diagnostico real de Claude con Applio y una copia de "Ashley v1": 10 s en 56,5 s en CPU.
 
+- Paso 18 (2026-12-05, Claude): `scripts/setup_piper.ps1` instalo piper-tts 1.8.0 en `engines/piper/.venv` (Python 3.12, onnxruntime 1.22.0 CPU) y descargo es_ES-davefx-medium y es_MX-ald-medium con SHA-256 correcto. Sintesis real: 4,2 s de audio en ~4 s; frase con enes y tildes en es_MX (6,5 s de audio en 2,6 s). pytest con Piper simulado (argumentos, texto por archivo y nunca como argumento, fallo, sin audio, voz alterada, cancelar, validaciones, 503) y **con Piper real** (las dos voces, 22 050 Hz mono). Vitest de la pantalla «Texto a voz» y de la validacion IPC.
+- [TU PRUEBA] Paso 18 (2026-12-06): la usuaria uso «Texto a voz» en la app: frase con tildes y preguntas generada con «Davefx (Espana)» y con «Ald (Mexico)», tambien con velocidad «Mas lenta»; se entiende, y «Abrir carpeta del audio» abrio `outputs\tts\<id>\` con `speech.wav`. Confirmo que todo fue bien.
+
 - [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
 
 - [TU PRUEBA] Paso 12 (2026-12-03): la usuaria vio la tarjeta Aceleracion (CPU disponible; GPU AMD gfx90c y DirectML no admitidas) y ejecuto el diagnostico en la app: 10 s de audio convertidos en 39,9 s en CPU (25,7 s de Applio; 3,99 s por segundo de audio) con "Ashley v1".
@@ -76,7 +79,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - No hay prueba automatica de un trabajo que ignore la cancelacion (terminacion forzada tras 5 s) ni de un proceso que se caiga.
 - Las fechas se guardan en UTC, pero SQLite las devuelve sin zona horaria.
 - Los trabajos no guardan sus parametros: los que quedan en cola al cerrar pasan a failed.
-- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Pasos 10-11, con pantalla) integrados. Piper pendiente.
+- Applio: preprocess (Paso 13), extract (Paso 14) y train (Paso 15) integrados. Exportar/index (Paso 16) e infer (Pasos 10-11, con pantalla) integrados. Piper integrado (Paso 18) solo como voz base: la conversion del TTS a la voz de la usuaria es el Paso 19.
+- Piper es GPL-3.0: antes de empaquetarlo en el instalador (Paso 24) hay que cumplir sus condiciones (ver THIRD_PARTY_NOTICES.md).
 - Entrenamiento: si se cancela justo mientras Applio guarda el checkpoint, este podria quedar a medias (no probado). El tiempo restante solo aparece tras la primera epoca. Sin prueba automatica de la pantalla con Electron real.
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
@@ -87,6 +91,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 ```powershell
 py install 3.11
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_applio.ps1 -Prerequisites
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_piper.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup_ai_service.ps1
 Set-Location .\ai-service
 .\.venv\Scripts\python.exe -m pytest
@@ -117,6 +122,8 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Pruebas API (2026-12-05) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 96 pruebas (5 de Applio real no ejecutadas) |
 | Extremo a extremo (2026-12-05) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` | Aprobadas; 3 pruebas |
 | Escritorio (2026-12-05) | `npm run lint` + `npm test` | Aprobados; 69 pruebas |
+| Pruebas API (2026-12-06) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 107 pruebas tras corregir `test_database.py`, que aun esperaba la migracion 0006 y no la 0007 del Paso 18 (5 de Applio real no ejecutadas) |
+| Escritorio (2026-12-06) | `npm run lint` + `npm test` | Aprobados; 76 pruebas |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
 | Lint, formato y tipos | `npm run lint` (Node 26.3.0) | Aprobado |
@@ -137,9 +144,10 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Motores y pesos externos (version, URL, licencia)
 
+- Piper (`piper-tts`) 1.8.0 (GPL-3.0) y voces es_ES-davefx-medium (CC0) y es_MX-ald-medium (Unlicense) de `huggingface.co/rhasspy/piper-voices`; detalles y SHA-256 en `THIRD_PARTY_NOTICES.md` y `docs/ENGINE_DECISION.md`.
 - Applio v3.7.2 (MIT), commit `445b0f628ad2481415871325b7012d01cc9b52bc`; pesos auxiliares de `huggingface.co/IAHispano/Applio` (MIT declarada) con SHA-256 en `THIRD_PARTY_NOTICES.md`. Detalles en `docs/ENGINE_DECISION.md`.
 
 ## Siguiente paso
 
-1. Bloque E, PASO 18: Piper (`scripts/setup_piper.ps1` en `engines/piper/`, 1-2 voces en espanol de la fuente oficial con licencia y SHA-256 en `THIRD_PARTY_NOTICES.md`, adaptador `TextToSpeechEngine.synthesize_text`). [TU PRUEBA]: la usuaria genera una frase y confirma que se entiende.
+1. PASO 19: Funcion A en la pantalla «Texto a voz»: Piper -> WAV base -> conversion con su modelo -> WAV final; decir si fallo el TTS o la conversion; textos largos por frases.
 2. Pendientes: busqueda en la barra de Escuchar; la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.

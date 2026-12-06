@@ -3,6 +3,7 @@ import { Button, Card, EmptyState, ErrorState } from './components';
 import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
 import { ComputeCard } from './ComputeCard';
+import { TtsPanel } from './TtsPanel';
 import { ConversionPanel } from './ConversionPanel';
 import { ModelsPanel } from './ModelsPanel';
 import { TrainingPanel } from './TrainingPanel';
@@ -358,6 +359,8 @@ export default function App() {
             <ModelsPanel />
           ) : activeSection === 'convert' ? (
             <ConversionPanel />
+          ) : activeSection === 'tts' ? (
+            <TtsPanel />
           ) : activeSection === 'settings' ? (
             <>
               <SettingsPanel />

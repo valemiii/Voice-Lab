@@ -231,3 +231,84 @@ Options:
   --help           Show this message and exit.
 ```
 
+
+---
+
+# Piper (texto a voz, Paso 18)
+
+## Por que Piper
+
+TTS neuronal local (ONNX), rapido en CPU, sin internet tras instalar, con voces en espanol de
+Espana y Mexico. El repositorio original `rhasspy/piper` (MIT) esta archivado; el paquete
+mantenido es `piper-tts` de `github.com/OHF-Voice/piper1-gpl` (GPL-3.0-or-later). Voice Lab lo
+ejecuta como programa aparte en su propio venv (no se enlaza con el codigo de Voice Lab).
+
+## Version fijada
+
+- `piper-tts==1.8.0` (PyPI, 2026-09-04; rueda `piper_tts-1.8.0-cp39-abi3-win_amd64.whl`,
+  SHA-256 `5da9bfdb05dfe15da3536859d422e605483ffa6d2b3ec2c5b9593bae6b5aa6a4`). La 1.9.0 salio el
+  2026-12-03: demasiado reciente para fijarla.
+- `onnxruntime==1.22.0` (CPU, la misma que Applio) y `pathvalidate==3.3.1`.
+- Python 3.12 en `engines/piper/.venv`; instalacion con `scripts/setup_piper.ps1`.
+- Voces: catalogo versionado `engines/piper/voices.json` (fuente, revision fija del repositorio de
+  voces, licencia y SHA-256). El servicio comprueba el SHA-256 antes de cada sintesis.
+- Dispositivo: CPU (onnxruntime CPU; no se usa `--cuda`).
+
+## Comportamiento comprobado
+
+- `python -m piper` acepta argumentos desconocidos y los LEE COMO TEXTO (`parse_known_args`). Por
+  eso el adaptador solo pasa opciones de la lista de abajo y el texto va en un archivo UTF-8 (`-i`).
+- Sintetiza linea a linea y `--sentence-silence` solo separa frases de una misma linea: el
+  adaptador junta el texto en una sola linea.
+- Prueba de Claude (2026-12-05): «Hola, esta es una prueba...» (es_ES-davefx-medium) -> WAV PCM
+  16 bits, 22 050 Hz, mono, 4,17 s, en ~4 s (incluye cargar Python y la voz).
+
+## Opciones usadas (salida real de `python -m piper --help`, piper-tts 1.8.0)
+
+```text
+usage: __main__.py [-h] -m MODEL [-c CONFIG] [-i INPUT_FILE] [-f OUTPUT_FILE]
+                   [-d OUTPUT_DIR] [--output-dir-naming {timestamp,text}]
+                   [--output-raw] [-s SPEAKER] [--length-scale LENGTH_SCALE]
+                   [--noise-scale NOISE_SCALE] [--noise-w-scale NOISE_W_SCALE]
+                   [--cuda] [--sentence-silence SENTENCE_SILENCE]
+                   [--volume VOLUME] [--no-normalize] [--data-dir DATA_DIR]
+                   [--debug]
+
+options:
+  -h, --help            show this help message and exit
+  -m MODEL, --model MODEL
+                        Path to Onnx model file
+  -c CONFIG, --config CONFIG
+                        Path to model config file
+  -i INPUT_FILE, --input-file INPUT_FILE, --input_file INPUT_FILE
+                        Paths to input text files
+  -f OUTPUT_FILE, --output-file OUTPUT_FILE, --output_file OUTPUT_FILE
+                        Path to output WAV file (default: stdout)
+  -d OUTPUT_DIR, --output-dir OUTPUT_DIR, --output_dir OUTPUT_DIR
+                        Path to output directory (default: cwd)
+  --output-dir-naming {timestamp,text}
+                        Naming scheme for WAV files in output directory
+                        (default: timestamp)
+  --output-raw, --output_raw
+                        Stream raw audio to stdout
+  -s SPEAKER, --speaker SPEAKER
+                        Id of speaker (default: 0)
+  --length-scale LENGTH_SCALE, --length_scale LENGTH_SCALE
+                        Phoneme length
+  --noise-scale NOISE_SCALE, --noise_scale NOISE_SCALE
+                        Generator noise
+  --noise-w-scale NOISE_W_SCALE, --noise_w_scale NOISE_W_SCALE, --noise-w NOISE_W_SCALE, --noise_w NOISE_W_SCALE
+                        Phoneme width noise
+  --cuda                Use GPU
+  --sentence-silence SENTENCE_SILENCE, --sentence_silence SENTENCE_SILENCE
+                        Seconds of silence after each sentence
+  --volume VOLUME       Volume multiplier (default: 1.0)
+  --no-normalize        Don't normalize audio
+  --data-dir DATA_DIR, --data_dir DATA_DIR
+                        Data directory to check for voice models (default:
+                        current directory)
+  --debug               Print DEBUG messages to console
+```
+
+Voice Lab usa: `-m`, `-c`, `-i`, `-f`, `-s`, `--length-scale` (0,5-2; sin el, el de la voz) y
+`--sentence-silence` (0-2 s). Los rangos los elige Voice Lab: el `--help` no los limita.

@@ -291,6 +291,58 @@ export interface Conversion {
   result: ConversionResult | null;
 }
 
+/** Voz base de Piper (Paso 18), del catálogo engines/piper/voices.json. */
+export interface TtsVoice {
+  id: string;
+  label: string;
+  language: string;
+  license: string;
+  quality: string | null;
+  sample_rate: number | null;
+  speakers: number;
+  installed: boolean;
+  problem: string | null;
+}
+
+export interface TtsVoices {
+  engine: string;
+  engine_version: string;
+  device: string;
+  voices: TtsVoice[];
+}
+
+export interface TtsInput {
+  text: string;
+  voice_id: string;
+  speaker: number;
+  /** null = el valor que trae la voz; mayor que 1 = más lento. */
+  length_scale: number | null;
+  sentence_silence: number;
+}
+
+/** Contenido de outputs/tts/<id>/tts.json. */
+export interface TtsResult {
+  engine_version: string;
+  device: string;
+  voice: { id: string; label: string; language: string; license: string };
+  output: { file: string; duration_seconds: number | null; sample_rate: number | null };
+  engine_seconds: number;
+  total_seconds: number;
+}
+
+export interface TtsSynthesis {
+  id: string;
+  engine: string;
+  voice_id: string;
+  text: string;
+  parameters: Omit<TtsInput, 'text' | 'voice_id'> & { voice_label?: string };
+  job: Job;
+  created_at: string;
+  output_path: string | null;
+  duration_seconds: number | null;
+  result: TtsResult | null;
+}
+
 export interface GpuInfo {
   name: string;
   vendor: string;
@@ -432,6 +484,16 @@ export interface VoiceLabApi {
     /** URL reproducible de la copia de entrada o del resultado (protocolo voicelab-media). */
     fileUrl: (id: string, which: 'input' | 'output') => string;
     /** Abre la carpeta del resultado en el Explorador. */
+    showResult: (id: string) => Promise<ApiResult<null>>;
+  };
+  tts: {
+    voices: () => Promise<ApiResult<TtsVoices>>;
+    /** Lee el texto con una voz base (trabajo de la cola). */
+    start: (input: TtsInput) => Promise<ApiResult<TtsSynthesis>>;
+    list: () => Promise<ApiResult<TtsSynthesis[]>>;
+    get: (id: string) => Promise<ApiResult<TtsSynthesis>>;
+    /** URL reproducible del audio generado (protocolo voicelab-media). */
+    fileUrl: (id: string) => string;
     showResult: (id: string) => Promise<ApiResult<null>>;
   };
 }

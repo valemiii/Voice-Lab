@@ -11,6 +11,7 @@ from app.jobs.export import export_model_job, verify_model_job
 from app.jobs.extract import extract_features_job
 from app.jobs.prepare import prepare_dataset_job
 from app.jobs.train import train_model_job
+from app.jobs.tts import synthesize_text_job
 from app.jobs.worker import JobContext, JobFailure, JobFunction
 
 
@@ -47,4 +48,6 @@ JOB_TYPES: dict[str, JobType] = {
     "convert_audio": JobType(function=convert_audio_job, heavy=True),
     # Mide conversiones reales: también ocupa la CPU.
     "hardware_diagnostics": JobType(function=hardware_diagnostics_job, heavy=True),
+    # Piper tarda segundos: no espera a que termine un entrenamiento de horas.
+    "synthesize_text": JobType(function=synthesize_text_job, heavy=False),
 }

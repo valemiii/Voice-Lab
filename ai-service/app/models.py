@@ -212,6 +212,22 @@ class Conversion(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class TtsSynthesis(Base):
+    """Texto leído con una voz base (Paso 18). La verdad del resultado es outputs/tts/<id>/tts.json."""
+
+    __tablename__ = "tts_syntheses"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="RESTRICT"), index=True)
+    engine: Mapped[str] = mapped_column(String(40))
+    voice_id: Mapped[str] = mapped_column(String(120))
+    text: Mapped[str] = mapped_column(Text)
+    parameters_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    output_path: Mapped[str | None] = mapped_column(String(512))
+    duration_seconds: Mapped[float | None] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AudioAsset(Base):
     __tablename__ = "audio_assets"
 

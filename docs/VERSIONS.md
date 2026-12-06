@@ -36,7 +36,9 @@ y cmdlets CIM incluidos en Windows; la version observada se registro en
 | Applio | v3.7.2, commit `445b0f628ad2481415871325b7012d01cc9b52bc` | Instalado con `scripts/setup_applio.ps1`; `core.py --help` probado |
 | PyTorch / torchaudio (Applio) | 2.11.0+cpu / 2.11.0+cpu | Instalados en modo CPU; resto de dependencias segun `requirements-engine.txt` del commit fijado |
 | onnxruntime (Applio) | 1.22.0 CPU (sustituye a `onnxruntime-gpu`) | Instalado |
-| Piper | Version concreta y voces es_ES / es_MX concretas | Pendiente |
+| Python (Piper) | 3.12, venv `engines/piper/.venv` | Instalado (Paso 18) |
+| Piper (`piper-tts`) | 1.8.0 (GPL-3.0); `onnxruntime==1.22.0` CPU, `pathvalidate==3.3.1` | Instalado con `scripts/setup_piper.ps1`; `--help` en docs/ENGINE_DECISION.md |
+| Voces Piper | es_ES-davefx-medium y es_MX-ald-medium, revision `0e65c26a` de rhasspy/piper-voices | Descargadas con SHA-256 comprobado (`engines/piper/voices.json`) |
 | FFmpeg | 9.1-full_build-www.gyan.dev; ffprobe 9.1-full_build-www.gyan.dev | Detectado en el equipo; no fijado como dependencia del proyecto |
 | pytest | Herramienta de pruebas Python | Pendiente |
 | vitest | Herramienta de pruebas TypeScript | Pendiente |

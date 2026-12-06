@@ -14,6 +14,7 @@ EXPECTED_TABLES = {
     "jobs",
     "conversions",
     "experiments",
+    "tts_syntheses",
     "audio_assets",
     "app_settings",
     "alembic_version",
@@ -27,7 +28,7 @@ def test_migration_creates_database_and_storage_folders(client, isolated_data_di
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         version = connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert EXPECTED_TABLES <= tables
-    assert version == "0006"
+    assert version == "0007"
     for folder in ("datasets", "experiments", "models", "inputs", "outputs", "temp", "logs", "db"):
         assert (isolated_data_dir / folder).is_dir()
 

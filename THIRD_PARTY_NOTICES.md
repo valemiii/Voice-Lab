@@ -42,3 +42,31 @@ aqui su URL oficial, version, licencia y, para pesos descargados, el SHA-256.
 | `predictors/swift.onnx` | `rvc/models/predictors/swift.onnx` | 135.090 | `6385e8c2ebc3872e82c9ff5946228de44cd3be77a750ea53698b7dbfe94b0a22` |
 | `embedders/contentvec/pytorch_model.bin` | `rvc/models/embedders/contentvec/pytorch_model.bin` | 378.342.945 | `d8dd400e054ddf4e6be75dab5a2549db748cc99e756a097c496c099f65a4854e` |
 | `embedders/contentvec/config.json` | `rvc/models/embedders/contentvec/config.json` | 1.388 | `2ddde063b795d38d9051a7215a092fecf4cfe148b54251e38de51d88d356898b` |
+
+## Piper (texto a voz, Paso 18)
+
+- URL: https://github.com/OHF-Voice/piper1-gpl (paquete PyPI `piper-tts`). Sucesor del archivado
+  https://github.com/rhasspy/piper (MIT).
+- Version: 1.8.0. Licencia: GPL-3.0-or-later. Se instala aparte en `engines/piper/.venv` con
+  `scripts/setup_piper.ps1` y Voice Lab lo ejecuta como programa independiente (subproceso); no se
+  incluye en el codigo de Voice Lab. Incluye espeak-ng (GPL-3.0) para la fonetizacion.
+- Dependencias fijadas: `onnxruntime==1.22.0` (MIT), `pathvalidate==3.3.1` (MIT).
+- Antes de redistribuir Piper en un instalador (Paso 24) hay que cumplir la GPL (aviso de licencia
+  y acceso al codigo fuente).
+
+## Voces de Piper (descargadas el 2026-12-05)
+
+- Fuente oficial: https://huggingface.co/rhasspy/piper-voices (licencia del repositorio: MIT),
+  revision `0e65c26a78e9a841beb05f417d0240aca74d38cb`. Catalogo: `engines/piper/voices.json`.
+- Licencias leidas del `MODEL_CARD` de cada voz en esa revision. SHA-256 de los `.onnx` = `lfs.oid`
+  publicado por la API de Hugging Face; los `.onnx.json` se calcularon al descargarlos. El
+  instalador y el servicio rechazan archivos con otro SHA-256.
+- Descartadas: `es_ES-sharvard-medium` (CC BY 3.0, exige atribucion), `es_AR-daniela-high`
+  (CC BY-SA 4.0) y `es_MX-claude-high` (origen del dataset poco documentado).
+
+| Voz | Dataset y licencia (MODEL_CARD) | Archivo | Bytes | SHA-256 |
+|---|---|---|---|---|
+| es_ES-davefx-medium | github.com/OHF-Voice/voice-datasets, CC0; ajustada desde el modelo base rdh (nl_BE, CC0) | `es_ES-davefx-medium.onnx` | 63.221.984 | `d2c9224e122321aac3c33343957fff4d0f465226cb74c66b0f520ca3f8c0dd07` |
+| | | `es_ES-davefx-medium.onnx.json` | 6.175 | `7d82d069eccca0f87963bd23c33166fe1ef6d24a6b231543931bfe692397f256` |
+| es_MX-ald-medium | huggingface.co/datasets/rmcpantoja/Ald_Mexican_Spanish_speech_dataset, Unlicense; ajustada desde rdh (CC0) | `es_MX-ald-medium.onnx` | 63.221.984 | `6ca4b9bc22b3fa19792c212822186fa0f34cb73c1bdced6be83e4038aa946e10` |
+| | | `es_MX-ald-medium.onnx.json` | 6.173 | `94bd0137c7736b2b13ec5c04943e4a0a121b2793ad4bf20c64d625365839edc9` |

@@ -83,6 +83,14 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
       `voicelab-media://conversion/${encodeURIComponent(id)}/${which === 'output' ? 'output' : 'input'}`,
     showResult: (id) => ipcRenderer.invoke('conversions:show-result', id),
   }),
+  tts: Object.freeze({
+    voices: () => ipcRenderer.invoke('tts:voices'),
+    start: (input) => ipcRenderer.invoke('tts:start', input),
+    list: () => ipcRenderer.invoke('tts:list'),
+    get: (id) => ipcRenderer.invoke('tts:get', id),
+    fileUrl: (id) => `voicelab-media://tts/${encodeURIComponent(id)}`,
+    showResult: (id) => ipcRenderer.invoke('tts:show-result', id),
+  }),
 } satisfies VoiceLabApi);
 
 contextBridge.exposeInMainWorld('voiceLab', voiceLabApi);

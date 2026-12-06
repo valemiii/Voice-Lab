@@ -19,6 +19,8 @@ import type {
   StorageSettings,
   Training,
   TrainingPlan,
+  TtsSynthesis,
+  TtsVoices,
   VoiceModel,
 } from '../shared/voice-lab-api';
 import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
@@ -38,6 +40,7 @@ import {
   trainingPlanQuery,
   toPrepareInput,
   toProjectInput,
+  toTtsInput,
   type ServiceConnection,
 } from './service-api';
 
@@ -156,12 +159,16 @@ function mediaLocation(url: URL): string | null {
     if (parts[1] !== 'input' && parts[1] !== 'output') return null;
     return `/v1/conversions/${requireId(parts[0])}/files/${parts[1]}`;
   }
+  if (url.hostname === 'tts' && parts.length === 1) {
+    return `/v1/tts/${requireId(parts[0])}/file`;
+  }
   return null;
 }
 
 /**
  * voicelab-media://dataset-file/<datasetId>/<fileId> -> copia interna de una grabación.
  * voicelab-media://conversion/<id>/input|output -> copia de entrada o resultado de una conversión.
+ * voicelab-media://tts/<id> -> audio generado por texto a voz.
  */
 async function serveMedia(request: Request): Promise<Response> {
   try {
@@ -620,20 +627,35 @@ ipcMain.handle('conversions:get', (_event, id: unknown) =>
     callService<Conversion>(serviceConnection, 'GET', `/v1/conversions/${requireId(id)}`),
   ),
 );
+/** Abre en el Explorador el archivo que indica el servicio, solo si está en la carpeta de datos. */
+async function showServiceFile(servicePath: string): Promise<ApiResult<null>> {
+  const location = await callService<{ path: string }>(serviceConnection, 'GET', servicePath);
+  if (!location.ok) return location;
+  if (!isInsideDir(location.data.path, userDataDir())) {
+    return { ok: false, status: 403, message: 'El resultado está fuera de la carpeta de datos.' };
+  }
+  shell.showItemInFolder(location.data.path);
+  return { ok: true, data: null };
+}
 ipcMain.handle('conversions:show-result', (_event, id: unknown) =>
-  guardIpc(async (): Promise<ApiResult<null>> => {
-    const location = await callService<{ path: string }>(
-      serviceConnection,
-      'GET',
-      `/v1/conversions/${requireId(id)}/files/output`,
-    );
-    if (!location.ok) return location;
-    if (!isInsideDir(location.data.path, userDataDir())) {
-      return { ok: false, status: 403, message: 'El resultado está fuera de la carpeta de datos.' };
-    }
-    shell.showItemInFolder(location.data.path);
-    return { ok: true, data: null };
-  }),
+  guardIpc(() => showServiceFile(`/v1/conversions/${requireId(id)}/files/output`)),
+);
+ipcMain.handle('tts:voices', () =>
+  guardIpc(() => callService<TtsVoices>(serviceConnection, 'GET', '/v1/tts/voices')),
+);
+ipcMain.handle('tts:start', (_event, input: unknown) =>
+  guardIpc(() =>
+    callService<TtsSynthesis>(serviceConnection, 'POST', '/v1/tts', toTtsInput(input)),
+  ),
+);
+ipcMain.handle('tts:list', () =>
+  guardIpc(() => callService<TtsSynthesis[]>(serviceConnection, 'GET', '/v1/tts')),
+);
+ipcMain.handle('tts:get', (_event, id: unknown) =>
+  guardIpc(() => callService<TtsSynthesis>(serviceConnection, 'GET', `/v1/tts/${requireId(id)}`)),
+);
+ipcMain.handle('tts:show-result', (_event, id: unknown) =>
+  guardIpc(() => showServiceFile(`/v1/tts/${requireId(id)}/file`)),
 );
 ipcMain.handle('datasets:delete', (_event, id: unknown) =>
   guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/datasets/${requireId(id)}`)),

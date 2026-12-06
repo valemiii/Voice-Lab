@@ -9,6 +9,7 @@ import type {
   PrepareInput,
   ProjectInput,
   TrainingInput,
+  TtsInput,
 } from '../shared/voice-lab-api';
 
 /** Datos de conexión con el servicio Python; solo existen en el proceso principal. */
@@ -247,4 +248,29 @@ export async function guardIpc<T>(handler: () => Promise<ApiResult<T>>): Promise
     }
     throw error;
   }
+}
+
+const TTS_MAX_CHARS = 5000;
+const VOICE_PATTERN = /^[A-Za-z0-9_-]{1,120}$/;
+
+/** Texto a voz (Paso 18): mismos límites que el servicio. */
+export function toTtsInput(value: unknown): TtsInput {
+  const input = requireObject(value);
+  if (typeof input.text !== 'string' || input.text.trim() === '') {
+    throw new InvalidIpcArgument('Escribe un texto');
+  }
+  if (input.text.trim().length > TTS_MAX_CHARS) {
+    throw new InvalidIpcArgument(`El texto supera ${TTS_MAX_CHARS} caracteres`);
+  }
+  if (typeof input.voice_id !== 'string' || !VOICE_PATTERN.test(input.voice_id)) {
+    throw new InvalidIpcArgument('Voz inválida');
+  }
+  return {
+    text: input.text,
+    voice_id: input.voice_id,
+    speaker: requireInteger(input.speaker, 0, 999, 'Hablante'),
+    length_scale:
+      input.length_scale === null ? null : requireNumber(input.length_scale, 0.5, 2, 'Velocidad'),
+    sentence_silence: requireNumber(input.sentence_silence, 0, 2, 'Pausa entre frases'),
+  };
 }
