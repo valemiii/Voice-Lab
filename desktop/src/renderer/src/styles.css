@@ -1655,3 +1655,47 @@ a:focus-visible {
   background: #fdecec;
   color: #b42318;
 }
+
+/* Paso 20: reproductor e historial */
+.audio-player {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.player-switch,
+.player-controls,
+.history-filters,
+.history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.player-seek {
+  flex: 1 1 200px;
+  accent-color: var(--purple);
+}
+
+.player-volume input {
+  width: 90px;
+  accent-color: var(--purple);
+}
+
+.player-time,
+.history-meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(101 88 232 / 12%);
+  color: var(--purple);
+  font-size: 0.8rem;
+}

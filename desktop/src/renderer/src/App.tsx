@@ -4,6 +4,7 @@ import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
 import { ComputeCard } from './ComputeCard';
 import { TtsPanel } from './TtsPanel';
+import { HistoryPanel } from './HistoryPanel';
 import { ConversionPanel } from './ConversionPanel';
 import { ModelsPanel } from './ModelsPanel';
 import { TrainingPanel } from './TrainingPanel';
@@ -99,7 +100,7 @@ const emptyCopy: Record<SectionId, { title: string; description: string }> = {
 
 /** Secciones que leen datos del servicio: se cargan cuando está disponible (si se abren antes,
  * sus listas fallarían una vez y no se volverían a pedir). Configuración funciona sin él. */
-const NEEDS_SERVICE: SectionId[] = ['projects', 'training', 'models', 'convert', 'tts'];
+const NEEDS_SERVICE: SectionId[] = ['projects', 'training', 'models', 'convert', 'tts', 'history'];
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('home');
@@ -380,6 +381,8 @@ export default function App() {
             <ConversionPanel />
           ) : activeSection === 'tts' ? (
             <TtsPanel />
+          ) : activeSection === 'history' ? (
+            <HistoryPanel />
           ) : activeSection === 'settings' ? (
             <>
               <SettingsPanel />

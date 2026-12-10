@@ -4,6 +4,7 @@ import type {
   ApiResult,
   ConversionInput,
   ConversionParams,
+  ConversionRepeatInput,
   DatasetInput,
   ExtractInput,
   ModelExportInput,
@@ -170,6 +171,12 @@ export function toConversionInput(value: unknown): ConversionInput {
     source_path: source,
     ...toConversionParams(input),
   };
+}
+
+/** Repetir una conversión del historial (Paso 20): modelo + parámetros, sin ruta de archivo. */
+export function toConversionRepeatInput(value: unknown): ConversionRepeatInput {
+  const input = requireObject(value);
+  return { model_id: requireId(input.model_id), ...toConversionParams(input) };
 }
 
 /** Parámetros de conversión con los rangos del `--help` de Applio (Pasos 10 y 19). */

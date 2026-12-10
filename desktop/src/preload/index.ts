@@ -77,6 +77,8 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     // Solo un File real del arrastre tiene ruta; un File creado en la página devuelve ''.
     droppedPath: (file) => webUtils.getPathForFile(file),
     start: (input) => ipcRenderer.invoke('conversions:start', input),
+    repeat: (id, input) => ipcRenderer.invoke('conversions:repeat', id, input),
+    remove: (id) => ipcRenderer.invoke('conversions:delete', id),
     list: () => ipcRenderer.invoke('conversions:list'),
     get: (id) => ipcRenderer.invoke('conversions:get', id),
     fileUrl: (id, which) =>
@@ -91,6 +93,7 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     fileUrl: (id, which = 'output') =>
       `voicelab-media://tts/${encodeURIComponent(id)}${which === 'base' ? '/base' : ''}`,
     showResult: (id) => ipcRenderer.invoke('tts:show-result', id),
+    remove: (id) => ipcRenderer.invoke('tts:delete', id),
   }),
 } satisfies VoiceLabApi);
 

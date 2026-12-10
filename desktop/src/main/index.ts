@@ -1,9 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import type {
   AiServiceStatus,
   ApiResult,
@@ -23,6 +22,7 @@ import type {
   TtsVoices,
   VoiceModel,
 } from '../shared/voice-lab-api';
+import { fileResponse } from './media-file';
 import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
 import {
   callService,
@@ -40,6 +40,7 @@ import {
   trainingPlanQuery,
   toPrepareInput,
   toProjectInput,
+  toConversionRepeatInput,
   toTtsInput,
   type ServiceConnection,
 } from './service-api';
@@ -181,9 +182,8 @@ async function serveMedia(request: Request): Promise<Response> {
     if (!location.ok) return new Response(null, { status: location.status });
     // Defensa extra: solo se sirven archivos dentro de la carpeta de datos actual.
     if (!isInsideDir(location.data.path, userDataDir())) return new Response(null, { status: 403 });
-    return net.fetch(pathToFileURL(location.data.path).toString(), {
-      headers: request.headers,
-    });
+    // Respuesta propia con Range/206: con net.fetch a file:// la barra no podía saltar.
+    return await fileResponse(location.data.path, request.headers.get('Range'));
   } catch {
     return new Response(null, { status: 400 });
   }
@@ -622,6 +622,21 @@ ipcMain.handle('conversions:start', (_event, input: unknown) =>
     callService<Conversion>(serviceConnection, 'POST', '/v1/conversions', toConversionInput(input)),
   ),
 );
+ipcMain.handle('conversions:repeat', (_event, id: unknown, input: unknown) =>
+  guardIpc(() =>
+    callService<Conversion>(
+      serviceConnection,
+      'POST',
+      `/v1/conversions/${requireId(id)}/repeat`,
+      toConversionRepeatInput(input),
+    ),
+  ),
+);
+ipcMain.handle('conversions:delete', (_event, id: unknown) =>
+  guardIpc(() =>
+    callService<null>(serviceConnection, 'DELETE', `/v1/conversions/${requireId(id)}`),
+  ),
+);
 ipcMain.handle('conversions:list', () =>
   guardIpc(() => callService<Conversion[]>(serviceConnection, 'GET', '/v1/conversions')),
 );
@@ -652,10 +667,13 @@ ipcMain.handle('tts:start', (_event, input: unknown) =>
   ),
 );
 ipcMain.handle('tts:list', () =>
-  guardIpc(() => callService<TtsSynthesis[]>(serviceConnection, 'GET', '/v1/tts')),
+  guardIpc(() => callService<TtsSynthesis[]>(serviceConnection, 'GET', '/v1/tts?limit=200')),
 );
 ipcMain.handle('tts:get', (_event, id: unknown) =>
   guardIpc(() => callService<TtsSynthesis>(serviceConnection, 'GET', `/v1/tts/${requireId(id)}`)),
+);
+ipcMain.handle('tts:delete', (_event, id: unknown) =>
+  guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/tts/${requireId(id)}`)),
 );
 ipcMain.handle('tts:show-result', (_event, id: unknown) =>
   guardIpc(() => showServiceFile(`/v1/tts/${requireId(id)}/file`)),

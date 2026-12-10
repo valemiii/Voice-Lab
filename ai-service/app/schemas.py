@@ -244,6 +244,17 @@ class ConversionCreate(_Input):
     volume_envelope: float = Field(default=1.0, ge=0, le=1)
 
 
+class ConversionRepeat(_Input):
+    """Paso 20: repetir una conversión del historial con otro modelo o parámetros."""
+
+    model_id: UUID
+    pitch: int = Field(default=0, ge=-24, le=24)
+    f0_method: Literal["rmvpe", "fcpe", "crepe"] = "rmvpe"
+    index_rate: float = Field(default=0.3, ge=0, le=1)
+    protect: float = Field(default=0.33, ge=0, le=0.5)
+    volume_envelope: float = Field(default=1.0, ge=0, le=1)
+
+
 class ConversionRead(BaseModel):
     id: str
     model_id: str | None

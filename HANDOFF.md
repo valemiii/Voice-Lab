@@ -1,8 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 20 cerrado. Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
-Fecha: 2026-12-06
+Fecha: 2026-12-10
 
 ---
 
@@ -66,6 +66,8 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - [TU PRUEBA] Paso 18 (2026-12-06): la usuaria uso «Texto a voz» en la app: frase con tildes y preguntas generada con «Davefx (Espana)» y con «Ald (Mexico)», tambien con velocidad «Mas lenta»; se entiende, y «Abrir carpeta del audio» abrio `outputs\tts\<id>\` con `speech.wav`. Confirmo que todo fue bien.
 - Paso 19 (2026-12-06, Claude): pytest con Piper y Applio simulados (division por frases sin perder texto, 3 fragmentos leidos y convertidos y unidos con la pausa, parametros de conversion, voz base y resultado por separado, fallo de Piper -> `tts:`, fallo de Applio / sin salida / modelo alterado -> `conversion:` sin dejar audio, cancelar, validaciones 404/409/422, borrar el modelo conserva el historial). Vitest de la pantalla (modelos listos, «Ninguno», tono, dos reproductores, fallo de conversion sin reproductores) y de la validacion IPC. **Prueba real** con Piper y Applio sobre una copia de «Ashley v2» en una carpeta temporal: texto de 499 caracteres -> 2 fragmentos -> 28,6 s de audio a 40 kHz en 218 s en CPU (Piper 10,6 s; Applio 155 s; ~7,6 s por segundo de audio). Primer intento de la usuaria (2026-12-06): «Tu modelo» solo mostraba «Ninguno» porque abrio la seccion mientras el servicio arrancaba (reproducido por Claude con Electron real y depuracion remota). Corregido en App: las secciones que usan el servicio esperan a que este disponible; comprobado con Electron real (al entrar durante el arranque sale «Esperando al servicio de IA…» y luego negrov1, Ashley v2 y Ashley v1).
 - [TU PRUEBA] Paso 19 (2026-12-06): la usuaria genero en la app 3 audios con su modelo, todos «Completado» en CPU con tono 0: «ola mundo» y «ola mundo soi negro» con negrov1 (1,06 s y 1,56 s) y «hola soy la ashley» con Ashley v2 (1,46 s). Descargo uno y pidio pasarlo a MP3 (lo hizo Claude con FFmpeg fuera de la app). Dijo «continua»; no comento la calidad del sonido. No probo textos largos (varios fragmentos) en la app: lo cubren pytest y la prueba real de Claude.
+- Paso 20 (2026-12-06, Claude): pytest (repetir una conversion desde la copia guardada aunque el original ya no exista, con otro tono; 404/422; borrar conversion y texto a voz sin tocar el modelo ni el original; 409 si esta en marcha). Vitest del reproductor (reproducir/pausa, saltar, volumen, alternar en la misma posicion), del Historial (orden, reproductores, filtros por tipo/modelo/fecha, repetir, borrar con confirmacion, fallos, vacio, fechas UTC) y de `media-file` (Range 206/416). Sin probar con Electron real: la usuaria tenia la app abierta.
+- Paso 20, uso de la usuaria (2026-12-10): pidio continuar sin informar punto por punto de la prueba. Su base de datos muestra 15 conversiones desde el 2026-12-07 (modelos negrov1, Joseph v1 y Joseph v2), todas «Completado», y un entrenamiento y una exportacion nuevos. NO consta que probara a mano la barra, los filtros, «Repetir» ni «Borrar» del Historial: lo cubren pytest y Vitest.
 
 - [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
 
@@ -73,7 +75,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 
 ## Que esta simulado o pendiente
 
-- **Fallo conocido (reportado por la usuaria 2026-12-01): en Escuchar, la barra de progreso no permite saltar (clic o arrastrar no funciona bien).** Causa probable: `serveMedia` (`desktop/src/main/index.ts`) reenvia a `file://` con `net.fetch` y no responde a peticiones `Range` con 206, asi que el `<audio>` no puede buscar. Pendiente de arreglar; la usuaria pidio seguir con el Bloque C.
+- Barra de Escuchar sin poder saltar (reportado 2026-12-01): corregido en el Paso 20 con respuestas `Range`/206 (`desktop/src/main/media-file.ts`); falta que la usuaria lo confirme en la app.
 - Sin prueba automatica: reproduccion por `voicelab-media://`, arrastre real de archivos y dialogo nativo de seleccion.
 - Los archivos excluidos solo se listan durante la sesion (no se guardan en la base).
 - La importacion es secuencial y sincrona por archivo: muchos archivos largos tardan sin progreso por archivo (solo "Analizando e importando...").
@@ -129,6 +131,10 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Pruebas API (2026-12-06, Paso 19) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 114 pruebas (5 de Applio real no ejecutadas) |
 | Extremo a extremo (2026-12-06) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` (desde la raiz) | Aprobadas; 3 pruebas |
 | Escritorio (2026-12-06, Paso 19) | `npm run lint` + `npm test` + `npm run build` | Aprobados; 82 pruebas (incluye la espera al servicio) |
+| Pruebas API (2026-12-06, Paso 20) | `ai-service/.venv/Scripts/python.exe -m pytest -k "not real_applio"` | Aprobadas; 118 pruebas (5 de Applio real no ejecutadas) |
+| Extremo a extremo (2026-12-06, Paso 20) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` (desde la raiz) | Aprobadas; 3 pruebas |
+| Escritorio (2026-12-06, Paso 20) | `npm run lint` + `npm test` + `npm run build` | Aprobados; 100 pruebas |
+| Pruebas API completas (2026-12-10) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 123 pruebas, incluidas las 5 con Applio real (16 min) |
 | Migracion 0008 | `alembic upgrade head` + `alembic check` + `downgrade 0007` + `upgrade head` en carpeta temporal | Aprobado; sin diferencias |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
@@ -145,7 +151,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 - ESLint analiza configuraciones JavaScript; TypeScript 7 se valida con `tsc` porque typescript-eslint 8.74.0 aun no declara soporte de TypeScript 7.
 - Las validaciones de escritorio se ejecutaron con Node 26.3.0, no con el Node 22.23.5 fijado.
 - Pytest muestra un aviso de Starlette sobre `httpx` en `TestClient`; no afecta al resultado.
-- Barra de reproduccion sin busqueda (ver "Que esta simulado o pendiente").
+- Barra de reproduccion sin busqueda: corregida en el Paso 20 (pendiente de confirmar por la usuaria).
 - Corregidos en esta rama: deteccion del servicio por PID en Windows (el venv usa un lanzador), trabajos huerfanos al matar el servicio, y rutas `C:\...` rechazadas al importar (lo detecto una prueba antes de llegar a la usuaria).
 
 ## Motores y pesos externos (version, URL, licencia)
@@ -155,5 +161,5 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. PASO 20: reproductor (play/pausa, barra, volumen, alternar original/resultado) e Historial con filtros; arreglar de paso la busqueda en la barra (`serveMedia` sin respuestas 206).
-2. Pendientes: busqueda en la barra de Escuchar; la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.
+1. PASO 21: exportar WAV/MP3/FLAC con nombre elegido, perfiles de parametros, estados vacio/cargando/error en todas las pantallas, aviso de poco espacio, Inicio con estado real; etiqueta `bloque-E`.
+2. Pendientes: las demas pantallas aun muestran las fechas del servicio como hora local sin convertir desde UTC (el Historial ya lo hace bien); la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.

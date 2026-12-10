@@ -15,6 +15,7 @@ import {
   toPrepareInput,
   toProjectInput,
   toTrainingInput,
+  toConversionRepeatInput,
   toTtsInput,
   trainingPlanQuery,
 } from './service-api';
@@ -25,6 +26,29 @@ const ID = '3f2b8c1e-5d4a-4e6f-9a1b-2c3d4e5f6a7b';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('validación de argumentos IPC', () => {
+  it('valida repetir una conversión del historial', () => {
+    const good = {
+      model_id: '11111111-1111-4111-8111-111111111111',
+      pitch: -3,
+      f0_method: 'fcpe',
+      index_rate: 0.5,
+      protect: 0.33,
+      volume_envelope: 1,
+      source_path: 'C:\no\se\envia.wav',
+    };
+    expect(toConversionRepeatInput(good)).toEqual({
+      model_id: good.model_id,
+      pitch: -3,
+      f0_method: 'fcpe',
+      index_rate: 0.5,
+      protect: 0.33,
+      volume_envelope: 1,
+    });
+    for (const bad of [{ model_id: 'x' }, { pitch: 30 }, { f0_method: 'otro' }, { protect: 1 }]) {
+      expect(() => toConversionRepeatInput({ ...good, ...bad })).toThrow(InvalidIpcArgument);
+    }
+  });
+
   it('valida el texto a voz (mismos límites que el servicio)', () => {
     const good = {
       text: 'Hola, ¿qué tal?',

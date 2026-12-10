@@ -48,6 +48,7 @@ from app.schemas import (
     ComputeBackendChoice,
     ComputeInfo,
     ConversionCreate,
+    ConversionRepeat,
     ConversionRead,
     DatasetCreate,
     DatasetFileRead,
@@ -858,12 +859,28 @@ def _conversion_read(request: Request, session: Session, conversion: Conversion)
 @router.post("/conversions", response_model=ConversionRead, status_code=status.HTTP_202_ACCEPTED)
 def start_conversion(payload: ConversionCreate, request: Request, session: DbSession) -> ConversionRead:
     """Copia el audio elegido a inputs/<id>/ y lanza `core.py infer` como trabajo de la cola."""
-    model = _get_or_404(session, VoiceModel, payload.model_id, "Modelo")
+    model = _ready_model(request, session, payload.model_id)
+    source = _source(SourceFile(path=payload.source_path))
+    return _start_conversion(request, session, model, source, source.name, payload)
+
+
+def _ready_model(request: Request, session: Session, model_id: UUID) -> VoiceModel:
+    model = _get_or_404(session, VoiceModel, model_id, "Modelo")
     state = _model_read(request, session, model)
     if state.status != "ready":
         raise HTTPException(status_code=409, detail=state.problem or "El modelo no está listo todavía.")
     _applio_or_503()
-    source = _source(SourceFile(path=payload.source_path))
+    return model
+
+
+def _start_conversion(
+    request: Request,
+    session: Session,
+    model: VoiceModel,
+    source: Path,
+    original_name: str,
+    payload: ConversionCreate | ConversionRepeat,
+) -> ConversionRead:
     try:
         probe_audio(source)
     except AudioValidationError as exc:
@@ -882,7 +899,7 @@ def start_conversion(payload: ConversionCreate, request: Request, session: DbSes
                 "model_id": model.id,
                 "input_path": stored.relative_path,
                 "input_sha256": stored.sha256,
-                "original_name": source.name,
+                "original_name": original_name,
                 "parameters": parameters,
             },
         )
@@ -891,7 +908,7 @@ def start_conversion(payload: ConversionCreate, request: Request, session: DbSes
             job_id=job_id,
             input_path=stored.relative_path,
             voice_model_id=model.id,
-            original_name=source.name[:255],
+            original_name=original_name[:255],
             parameters_json={**parameters, "model_name": model.name},
         )
         session.add(conversion)
@@ -911,6 +928,40 @@ def list_conversions(request: Request, session: DbSession) -> list[ConversionRea
 @router.get("/conversions/{conversion_id}", response_model=ConversionRead)
 def get_conversion(conversion_id: UUID, request: Request, session: DbSession) -> ConversionRead:
     return _conversion_read(request, session, _get_or_404(session, Conversion, conversion_id, "Conversión"))
+
+
+@router.post(
+    "/conversions/{conversion_id}/repeat", response_model=ConversionRead, status_code=status.HTTP_202_ACCEPTED
+)
+def repeat_conversion(
+    conversion_id: UUID, payload: ConversionRepeat, request: Request, session: DbSession
+) -> ConversionRead:
+    """Paso 20: convierte otra vez la copia guardada de la entrada, con otro modelo o parámetros."""
+    previous = _get_or_404(session, Conversion, conversion_id, "Conversión")
+    model = _ready_model(request, session, payload.model_id)
+    source = from_relative(request.app.state.settings, previous.input_path)
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="La copia del audio de entrada ya no está en la carpeta de datos.")
+    return _start_conversion(request, session, model, source, previous.original_name or source.name, payload)
+
+
+def _forget_job_busy(session: Session, job_id: str, label: str) -> None:
+    job = session.get(Job, job_id)
+    if job is not None and job.status in ("queued", "running"):
+        raise HTTPException(status_code=409, detail=f"{label} sigue en marcha: cancélala o espera a que termine.")
+
+
+@router.delete("/conversions/{conversion_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_conversion(conversion_id: UUID, request: Request, session: DbSession) -> Response:
+    """Paso 20: borra el registro y sus audios (copia de entrada y resultado); nunca el modelo."""
+    conversion = _get_or_404(session, Conversion, conversion_id, "Conversión")
+    _forget_job_busy(session, conversion.job_id, "La conversión")
+    data_dir = request.app.state.settings.data_dir
+    for folder in (safe_path(data_dir, "outputs", conversion.id), safe_path(data_dir, "inputs", conversion.id)):
+        shutil.rmtree(folder, ignore_errors=True)
+    session.delete(conversion)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/conversions/{conversion_id}/files/{which}")
@@ -1107,6 +1158,17 @@ def list_tts(request: Request, session: DbSession, limit: Annotated[int, Query(g
 @router.get("/tts/{synthesis_id}", response_model=TtsRead)
 def get_tts(synthesis_id: UUID, request: Request, session: DbSession) -> TtsRead:
     return _tts_read(request, session, _get_or_404(session, TtsSynthesis, synthesis_id, "Síntesis"))
+
+
+@router.delete("/tts/{synthesis_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_tts(synthesis_id: UUID, request: Request, session: DbSession) -> Response:
+    """Paso 20: borra el registro y sus audios (voz base y resultado); nunca el modelo ni la voz."""
+    synthesis = _get_or_404(session, TtsSynthesis, synthesis_id, "Síntesis")
+    _forget_job_busy(session, synthesis.job_id, "La síntesis")
+    shutil.rmtree(safe_path(request.app.state.settings.data_dir, "outputs", "tts", synthesis.id), ignore_errors=True)
+    session.delete(synthesis)
+    session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/tts/{synthesis_id}/file")

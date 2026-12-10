@@ -239,6 +239,10 @@ export interface ConversionParams {
   volume_envelope: number;
 }
 
+export interface ConversionRepeatInput extends ConversionParams {
+  model_id: string;
+}
+
 export interface ConversionInput extends ConversionParams {
   model_id: string;
   /** Ruta absoluta del audio elegido o arrastrado. */
@@ -504,6 +508,10 @@ export interface VoiceLabApi {
     /** Ruta de un archivo arrastrado a la ventana ('' si no es un archivo real). */
     droppedPath: (file: File) => string;
     start: (input: ConversionInput) => Promise<ApiResult<Conversion>>;
+    /** Paso 20: vuelve a convertir la copia guardada de la entrada con otro modelo o parámetros. */
+    repeat: (id: string, input: ConversionRepeatInput) => Promise<ApiResult<Conversion>>;
+    /** Paso 20: borra el registro y sus audios (no el modelo ni el audio original). */
+    remove: (id: string) => Promise<ApiResult<null>>;
     list: () => Promise<ApiResult<Conversion[]>>;
     get: (id: string) => Promise<ApiResult<Conversion>>;
     /** URL reproducible de la copia de entrada o del resultado (protocolo voicelab-media). */
@@ -520,5 +528,7 @@ export interface VoiceLabApi {
     /** URL reproducible del resultado o de la voz base antes de convertir (voicelab-media). */
     fileUrl: (id: string, which?: 'output' | 'base') => string;
     showResult: (id: string) => Promise<ApiResult<null>>;
+    /** Paso 20: borra el registro y sus audios (no el modelo). */
+    remove: (id: string) => Promise<ApiResult<null>>;
   };
 }
