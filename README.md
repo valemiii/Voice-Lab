@@ -67,3 +67,11 @@ la aplicación.
 
 Consulta [HANDOFF.md](HANDOFF.md) para el estado comprobado y
 [docs/VERSIONS.md](docs/VERSIONS.md) para las versiones exactas.
+
+## Licencia
+
+El código de Voice Lab se distribuye bajo la licencia MIT (ver `LICENSE`).
+Los motores de terceros (Applio, Piper y sus voces) no forman parte de este
+código, se instalan aparte y conservan sus propias licencias; ver
+`THIRD_PARTY_NOTICES.md`. Piper es GPL-3.0 y Voice Lab lo ejecuta como
+programa independiente.
