@@ -84,6 +84,14 @@ export function SettingsPanel() {
               : formatBytes(storage.tempBytes)}
           </dd>
         </div>
+        <div>
+          <dt>Espacio libre en el disco</dt>
+          <dd>
+            {storage === null || storage.freeBytes === null
+              ? 'Disponible cuando el servicio local esté activo'
+              : formatBytes(storage.freeBytes)}
+          </dd>
+        </div>
       </dl>
 
       {storage?.locked && (

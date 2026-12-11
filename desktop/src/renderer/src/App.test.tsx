@@ -22,11 +22,15 @@ describe('navegación de Voice Lab', () => {
             isDefault: true,
             locked: false,
             tempBytes: 2048,
+            freeBytes: 50 * 1024 ** 3,
+            lowSpace: false,
           }),
           chooseDataDir: vi.fn(),
           resetDataDir: vi.fn(),
           cleanupTemp: vi.fn(),
+          getSystemStatus: vi.fn().mockResolvedValue({ ok: true, data: { components: [] } }),
         },
+        presets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         projects: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         datasets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
         models: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
@@ -101,6 +105,8 @@ describe('navegación de Voice Lab', () => {
       isDefault: false,
       locked: false,
       tempBytes: 0,
+      freeBytes: 50 * 1024 ** 3,
+      lowSpace: false,
     };
     vi.mocked(window.voiceLab.settings.chooseDataDir).mockResolvedValue({ ok: true, data: chosen });
     render(<App />);
@@ -219,5 +225,27 @@ describe('navegación de Voice Lab', () => {
     act(() => notify({ state: 'available', message: 'Servicio de IA disponible' }));
     expect(await screen.findByRole('option', { name: 'Ashley v2' })).toBeTruthy();
     expect(screen.queryByText('Esperando al servicio de IA…')).toBeNull();
+  });
+
+  it('avisa si queda poco espacio en el disco', async () => {
+    vi.mocked(window.voiceLab.settings.getStorage).mockResolvedValue({
+      dataDir: 'C:/Datos',
+      isDefault: true,
+      locked: false,
+      tempBytes: 0,
+      freeBytes: 2 * 1024 ** 3,
+      lowSpace: true,
+    });
+    render(<App />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Queda poco espacio en el disco: 2 GB');
+  });
+
+  it('lleva el foco al título al cambiar de sección', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(document.activeElement).toBe(document.body);
+    await user.click(screen.getByRole('button', { name: 'Historial' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Historial' }));
   });
 });

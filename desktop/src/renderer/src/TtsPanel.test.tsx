@@ -166,7 +166,12 @@ function setup(list: TtsSynthesis[] = [], modelList: VoiceModel[] = []) {
   const models = { list: vi.fn().mockResolvedValue({ ok: true, data: modelList }) };
   Object.defineProperty(window, 'voiceLab', {
     configurable: true,
-    value: { tts, jobs, models },
+    value: {
+      presets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+      tts,
+      jobs,
+      models,
+    },
   });
 }
 

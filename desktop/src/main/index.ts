@@ -2,20 +2,32 @@ import { app, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  parse,
+  relative,
+  resolve,
+} from 'node:path';
 import type {
   AiServiceStatus,
   ApiResult,
   ComputeInfo,
   Conversion,
   ConversionCapabilities,
+  ConversionPreset,
   Dataset,
   DatasetFile,
   Experiment,
+  ExportResult,
   ImportOutcome,
   Job,
   Project,
   StorageSettings,
+  SystemComponent,
   Training,
   TrainingPlan,
   TtsSynthesis,
@@ -26,6 +38,7 @@ import { fileResponse } from './media-file';
 import { readDataDirConfig, validateDataDir, writeDataDirConfig } from './data-dir';
 import {
   callService,
+  EXPORT_TIMEOUT_MS,
   guardIpc,
   isAudioPath,
   requireId,
@@ -34,11 +47,14 @@ import {
   toBackendChoice,
   toConversionInput,
   toDatasetInput,
+  toExportFormat,
+  toExportTarget,
   toExtractInput,
   toModelExportInput,
   toTrainingInput,
   trainingPlanQuery,
   toPrepareInput,
+  toPresetInput,
   toProjectInput,
   toConversionRepeatInput,
   toTtsInput,
@@ -104,12 +120,18 @@ function userDataDir(): string {
 
 async function storageSettings(): Promise<StorageSettings> {
   const dataDir = userDataDir();
-  const info = await callService<{ temp_bytes: number }>(serviceConnection, 'GET', '/v1/storage');
+  const info = await callService<{ temp_bytes: number; free_bytes: number; low_space: boolean }>(
+    serviceConnection,
+    'GET',
+    '/v1/storage',
+  );
   return {
     dataDir,
     isDefault: resolve(dataDir) === resolve(defaultDataDir()),
     locked: Boolean(process.env.VOICELAB_DATA_DIR),
     tempBytes: info.ok ? info.data.temp_bytes : null,
+    freeBytes: info.ok ? info.data.free_bytes : null,
+    lowSpace: info.ok && info.data.low_space,
   };
 }
 
@@ -420,6 +442,23 @@ ipcMain.handle('storage:cleanup-temp', () =>
   ),
 );
 
+ipcMain.handle('system:status', () =>
+  guardIpc(() =>
+    callService<{ components: SystemComponent[] }>(serviceConnection, 'GET', '/v1/system'),
+  ),
+);
+ipcMain.handle('presets:list', () =>
+  guardIpc(() => callService<ConversionPreset[]>(serviceConnection, 'GET', '/v1/presets')),
+);
+ipcMain.handle('presets:save', (_event, input: unknown) =>
+  guardIpc(() =>
+    callService<ConversionPreset>(serviceConnection, 'POST', '/v1/presets', toPresetInput(input)),
+  ),
+);
+ipcMain.handle('presets:delete', (_event, id: unknown) =>
+  guardIpc(() => callService<null>(serviceConnection, 'DELETE', `/v1/presets/${requireId(id)}`)),
+);
+
 ipcMain.handle('jobs:list', () =>
   guardIpc(() => callService<Job[]>(serviceConnection, 'GET', '/v1/jobs')),
 );
@@ -655,6 +694,51 @@ async function showServiceFile(servicePath: string): Promise<ApiResult<null>> {
   shell.showItemInFolder(location.data.path);
   return { ok: true, data: null };
 }
+/**
+ * Paso 21: «Guardar como». La ruta sale siempre del diálogo nativo, nunca del renderer.
+ * null si la usuaria cancela.
+ */
+async function exportServiceFile(
+  event: Electron.IpcMainInvokeEvent,
+  filePath: string,
+  exportPath: string,
+  formatValue: unknown,
+): Promise<ApiResult<ExportResult> | null> {
+  const format = toExportFormat(formatValue);
+  const location = await callService<{ path: string }>(serviceConnection, 'GET', filePath);
+  if (!location.ok) return location;
+  const options: Electron.SaveDialogOptions = {
+    title: 'Guardar una copia del audio',
+    // Solo el nombre: Windows abre la última carpeta usada.
+    defaultPath: `${parse(location.data.path).name}.${format}`,
+    filters: [{ name: format.toUpperCase(), extensions: [format] }],
+    properties: ['showOverwriteConfirmation'],
+  };
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const choice = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options);
+  if (choice.canceled || !choice.filePath) return null;
+  return callService<ExportResult>(
+    serviceConnection,
+    'POST',
+    exportPath,
+    toExportTarget(choice.filePath, format),
+    EXPORT_TIMEOUT_MS,
+  );
+}
+ipcMain.handle('conversions:export', (event, id: unknown, format: unknown) =>
+  guardIpc(() => {
+    const base = `/v1/conversions/${requireId(id)}`;
+    return exportServiceFile(event, `${base}/files/output`, `${base}/export`, format);
+  }),
+);
+ipcMain.handle('tts:export', (event, id: unknown, format: unknown) =>
+  guardIpc(() => {
+    const base = `/v1/tts/${requireId(id)}`;
+    return exportServiceFile(event, `${base}/file`, `${base}/export`, format);
+  }),
+);
 ipcMain.handle('conversions:show-result', (_event, id: unknown) =>
   guardIpc(() => showServiceFile(`/v1/conversions/${requireId(id)}/files/output`)),
 );

@@ -51,6 +51,8 @@ class StorageInfo(BaseModel):
     data_dir: str
     folders: list[str]
     temp_bytes: int
+    free_bytes: int
+    low_space: bool
 
 
 class CleanupResult(BaseModel):
@@ -255,6 +257,20 @@ class ConversionRepeat(_Input):
     volume_envelope: float = Field(default=1.0, ge=0, le=1)
 
 
+class ExportCreate(_Input):
+    """Paso 21: guardar una copia del resultado. El formato lo da la extensión."""
+
+    # Ruta absoluta elegida en el diálogo nativo; solo la envía el proceso principal de Electron.
+    target_path: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+    # True solo si la usuaria confirmó en el diálogo que quiere sustituir ese archivo.
+    overwrite: bool = False
+
+
+class ExportRead(BaseModel):
+    path: str
+    size_bytes: int
+
+
 class ConversionRead(BaseModel):
     id: str
     model_id: str | None
@@ -294,6 +310,30 @@ class TtsConversion(_Input):
     index_rate: float = Field(default=0.3, ge=0, le=1)
     protect: float = Field(default=0.33, ge=0, le=0.5)
     volume_envelope: float = Field(default=1.0, ge=0, le=1)
+
+
+class PresetSave(_Input):
+    """Paso 21: perfil de ajustes de conversión. Guardar con un nombre existente lo actualiza."""
+
+    name: Name
+    parameters: TtsConversion
+
+
+class PresetRead(BaseModel):
+    id: str
+    name: str
+    parameters: TtsConversion
+
+
+class SystemComponent(BaseModel):
+    id: str
+    label: str
+    ok: bool
+    detail: str | None = None
+
+
+class SystemStatus(BaseModel):
+    components: list[SystemComponent]
 
 
 class TtsCreate(_Input):

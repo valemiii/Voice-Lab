@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { VoiceModel } from '../../shared/voice-lab-api';
 import { Button, Card, EmptyState, ErrorState } from './components';
+import { formatServiceDateTime } from './dates';
 import { JobStatus } from './JobStatus';
 import { formatBytes } from './TrainingPanel';
 
@@ -119,9 +120,7 @@ export function ModelsPanel() {
               {STATUS_LABELS[model.status]}
             </span>
           </div>
-          <p className="prepare-hint">
-            Exportado el {new Date(model.created_at).toLocaleString('es')}
-          </p>
+          <p className="prepare-hint">Exportado el {formatServiceDateTime(model.created_at)}</p>
           <ModelDetails model={model} />
           {model.status === 'invalid' && model.problem && <ErrorState message={model.problem} />}
           {model.status === 'processing' && model.job && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ComputeBackendStatus, ComputeInfo } from '../../shared/voice-lab-api';
 import { Button, Card, ErrorState } from './components';
+import { formatServiceDateTime } from './dates';
 import { isFinalJob, JobStatus } from './JobStatus';
 import { formatBytes } from './TrainingPanel';
 
@@ -118,7 +119,7 @@ export function ComputeCard() {
           {report && !running && (
             <div className="prepare-result">
               <p className="prepare-hint">
-                Último diagnóstico: {new Date(report.created_at).toLocaleString('es')}
+                Último diagnóstico: {formatServiceDateTime(report.created_at)}
                 {report.model?.name ? ` · modelo «${report.model.name}»` : ''}
               </p>
               {report.note && <p className="prepare-hint">{report.note}</p>}

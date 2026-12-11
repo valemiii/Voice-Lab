@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 
 from app.config import STORAGE_SUBDIRS
 from app.db import get_session
-from app.audio_analysis import AudioAnalysis, analyze_audio
+from app.audio_analysis import AudioAnalysis, analyze_audio, find_ffmpeg
+from app.audio_export import ExportError, export_audio
 from app.jobs.manager import JobAlreadyFinished, JobManager, JobNotFound
 from app.engines.applio import APPLIO_VERSION, ApplioNotInstalled, locate_applio
 from app.engines.compute import BACKENDS, detect_hardware, list_supported_backends, ram_bytes
@@ -56,16 +57,22 @@ from app.schemas import (
     ExperimentCreate,
     ExperimentFileSummary,
     ExperimentRead,
+    ExportCreate,
+    ExportRead,
     ExtractCreate,
     ExtractionRead,
     JobRead,
     ModelExport,
     ModelRead,
+    PresetRead,
+    PresetSave,
     ProjectCreate,
     ProjectRead,
     SleepJobCreate,
     SourceFile,
     StorageInfo,
+    SystemComponent,
+    SystemStatus,
     TrainingCreate,
     TrainingPlan,
     TrainingRead,
@@ -76,12 +83,16 @@ from app.schemas import (
 from app.storage import (
     AudioValidationError,
     cleanup_temp,
+    find_ffprobe,
     from_relative,
     probe_audio,
     safe_path,
     store_copy,
     temp_size_bytes,
 )
+
+# Por debajo de esto se avisa: un entrenamiento necesita más de 1 GB solo en checkpoints.
+LOW_SPACE_BYTES = 5 * 1024**3
 
 router = APIRouter(prefix="/v1")
 DbSession = Annotated[Session, Depends(get_session)]
@@ -171,9 +182,41 @@ def delete_dataset(dataset_id: UUID, session: DbSession) -> Response:
 @router.get("/storage", response_model=StorageInfo)
 def storage_info(request: Request) -> StorageInfo:
     settings = request.app.state.settings
+    free = shutil.disk_usage(settings.data_dir).free
     return StorageInfo(
-        data_dir=str(settings.data_dir), folders=list(STORAGE_SUBDIRS), temp_bytes=temp_size_bytes(settings)
+        data_dir=str(settings.data_dir),
+        folders=list(STORAGE_SUBDIRS),
+        temp_bytes=temp_size_bytes(settings),
+        free_bytes=free,
+        low_space=free < LOW_SPACE_BYTES,
     )
+
+
+@router.get("/system", response_model=SystemStatus)
+def system_status() -> SystemStatus:
+    """Paso 21: qué componentes externos están instalados (para Inicio). No ejecuta los motores."""
+    ffmpeg_ok = bool(find_ffmpeg() and find_ffprobe())
+    components = [
+        SystemComponent(
+            id="ffmpeg",
+            label="FFmpeg",
+            ok=ffmpeg_ok,
+            detail=None if ffmpeg_ok else "No se encontró FFmpeg. Instálalo y añádelo al PATH.",
+        )
+    ]
+    try:
+        locate_applio()
+        components.append(SystemComponent(id="applio", label="Applio (tu voz)", ok=True))
+    except ApplioNotInstalled as exc:
+        components.append(SystemComponent(id="applio", label="Applio (tu voz)", ok=False, detail=str(exc)))
+    try:
+        voices = PiperTtsEngine(locate_piper()).list_voices()
+        ready = any(voice.installed for voice in voices)
+        detail = None if ready else "Piper está instalado, pero no hay ninguna voz base."
+    except PiperNotInstalled as exc:
+        ready, detail = False, str(exc)
+    components.append(SystemComponent(id="piper", label="Piper (texto a voz)", ok=ready, detail=detail))
+    return SystemStatus(components=components)
 
 
 @router.post("/storage/temp/cleanup", response_model=CleanupResult)
@@ -981,6 +1024,67 @@ def conversion_file_location(
     return {"path": str(path)}
 
 
+def _export(request: Request, source: str, payload: ExportCreate) -> ExportRead:
+    try:
+        path = export_audio(
+            Path(source), Path(payload.target_path), request.app.state.settings.data_dir, overwrite=payload.overwrite
+        )
+    except ExportError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from None
+    return ExportRead(path=str(path), size_bytes=path.stat().st_size)
+
+
+@router.post("/conversions/{conversion_id}/export", response_model=ExportRead)
+def export_conversion(
+    conversion_id: UUID, payload: ExportCreate, request: Request, session: DbSession
+) -> ExportRead:
+    """Paso 21: copia del audio convertido en WAV, MP3 o FLAC."""
+    return _export(request, conversion_file_location(conversion_id, "output", request, session)["path"], payload)
+
+
+# --- Perfiles de ajustes de conversión (Paso 21) ---------------------------------------
+
+PRESETS_SETTING = "conversion_presets"
+MAX_PRESETS = 100
+
+
+def _presets(session: Session) -> list[dict]:
+    setting = session.get(AppSetting, PRESETS_SETTING)
+    return list(setting.value) if setting and isinstance(setting.value, list) else []
+
+
+def _save_presets(session: Session, presets: list[dict]) -> None:
+    session.merge(AppSetting(key=PRESETS_SETTING, value=presets))
+    session.commit()
+
+
+@router.get("/presets", response_model=list[PresetRead])
+def list_presets(session: DbSession) -> list[dict]:
+    return sorted(_presets(session), key=lambda preset: preset["name"].casefold())
+
+
+@router.post("/presets", response_model=PresetRead)
+def save_preset(payload: PresetSave, session: DbSession) -> dict:
+    """Crea el perfil o actualiza el que ya tiene ese nombre (sin distinguir mayúsculas)."""
+    presets = _presets(session)
+    previous = next((p for p in presets if p["name"].casefold() == payload.name.casefold()), None)
+    if previous is None and len(presets) >= MAX_PRESETS:
+        raise HTTPException(status_code=409, detail=f"Ya hay {MAX_PRESETS} perfiles. Borra alguno antes.")
+    preset = {"id": previous["id"] if previous else new_id(), **payload.model_dump()}
+    _save_presets(session, [p for p in presets if p is not previous] + [preset])
+    return preset
+
+
+@router.delete("/presets/{preset_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_preset(preset_id: UUID, session: DbSession) -> Response:
+    presets = _presets(session)
+    remaining = [preset for preset in presets if preset["id"] != str(preset_id)]
+    if len(remaining) == len(presets):
+        raise HTTPException(status_code=404, detail="Perfil no encontrado")
+    _save_presets(session, remaining)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # --- Aceleración / backends de cálculo (Paso 12) --------------------------------------
 
 BACKEND_SETTING = "compute_backend"
@@ -1196,3 +1300,9 @@ def tts_file_location(
     if not path.is_file():
         raise HTTPException(status_code=404, detail="El archivo ya no está en la carpeta de datos.")
     return {"path": str(path)}
+
+
+@router.post("/tts/{synthesis_id}/export", response_model=ExportRead)
+def export_tts(synthesis_id: UUID, payload: ExportCreate, request: Request, session: DbSession) -> ExportRead:
+    """Paso 21: copia del audio generado en WAV, MP3 o FLAC."""
+    return _export(request, tts_file_location(synthesis_id, request, session)["path"], payload)

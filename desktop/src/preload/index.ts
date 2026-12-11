@@ -16,6 +16,12 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     chooseDataDir: () => ipcRenderer.invoke('settings:choose-data-dir'),
     resetDataDir: () => ipcRenderer.invoke('settings:reset-data-dir'),
     cleanupTemp: () => ipcRenderer.invoke('storage:cleanup-temp'),
+    getSystemStatus: () => ipcRenderer.invoke('system:status'),
+  }),
+  presets: Object.freeze({
+    list: () => ipcRenderer.invoke('presets:list'),
+    save: (input) => ipcRenderer.invoke('presets:save', input),
+    remove: (id) => ipcRenderer.invoke('presets:delete', id),
   }),
   jobs: Object.freeze({
     list: () => ipcRenderer.invoke('jobs:list'),
@@ -84,6 +90,7 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     fileUrl: (id, which) =>
       `voicelab-media://conversion/${encodeURIComponent(id)}/${which === 'output' ? 'output' : 'input'}`,
     showResult: (id) => ipcRenderer.invoke('conversions:show-result', id),
+    exportResult: (id, format) => ipcRenderer.invoke('conversions:export', id, format),
   }),
   tts: Object.freeze({
     voices: () => ipcRenderer.invoke('tts:voices'),
@@ -93,6 +100,7 @@ const voiceLabApi: VoiceLabApi = Object.freeze({
     fileUrl: (id, which = 'output') =>
       `voicelab-media://tts/${encodeURIComponent(id)}${which === 'base' ? '/base' : ''}`,
     showResult: (id) => ipcRenderer.invoke('tts:show-result', id),
+    exportResult: (id, format) => ipcRenderer.invoke('tts:export', id, format),
     remove: (id) => ipcRenderer.invoke('tts:delete', id),
   }),
 } satisfies VoiceLabApi);

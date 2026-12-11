@@ -9,6 +9,8 @@ import type {
 import { AudioPlayer, type PlayerSource } from './AudioPlayer';
 import { Button, Card, EmptyState, ErrorState } from './components';
 import { DEFAULT_PARAMS, PitchField } from './ConversionPanel';
+import { parseServiceDate } from './dates';
+import { ExportControls } from './ExportControls';
 import { isFinalJob, JobStatus } from './JobStatus';
 
 type Kind = 'conversion' | 'tts';
@@ -28,11 +30,6 @@ interface Entry {
 }
 
 const KIND_LABEL: Record<Kind, string> = { conversion: 'Conversión', tts: 'Texto a voz' };
-
-/** SQLite devuelve las fechas en UTC sin zona: se marcan como UTC para mostrarlas en hora local. */
-export function parseServiceDate(value: string): Date {
-  return new Date(/(Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`);
-}
 
 /** Fecha local en formato AAAA-MM-DD (el de los campos de fecha). */
 function localDay(date: Date): string {
@@ -242,6 +239,7 @@ function HistoryItem({
       )}
       {entry.job.status === 'cancelled' && <p className="prepare-hint">Cancelado.</p>}
       {entry.sources.length > 0 && <AudioPlayer title={entry.title} sources={entry.sources} />}
+      {entry.sources.length > 0 && <ExportControls kind={entry.kind} id={entry.id} />}
       <div className="prepare-controls">
         {entry.sources.length > 0 && (
           <Button onClick={() => void showFolder()}>Abrir carpeta</Button>

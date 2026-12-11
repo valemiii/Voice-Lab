@@ -18,6 +18,9 @@ import {
   toConversionRepeatInput,
   toTtsInput,
   trainingPlanQuery,
+  toExportFormat,
+  toExportTarget,
+  toPresetInput,
 } from './service-api';
 
 const connection = { baseUrl: 'http://127.0.0.1:1', token: 'secreto' };
@@ -283,5 +286,42 @@ describe('callService', () => {
       ok: true,
       data: null,
     });
+  });
+});
+
+describe('exportar y perfiles (Paso 21)', () => {
+  it('solo admite los tres formatos', () => {
+    expect(toExportFormat('mp3')).toBe('mp3');
+    expect(() => toExportFormat('exe')).toThrow(InvalidIpcArgument);
+    expect(() => toExportFormat(undefined)).toThrow(InvalidIpcArgument);
+  });
+
+  it('solo permite sustituir la ruta que confirmó el diálogo', () => {
+    expect(toExportTarget('C:/Audios/a.MP3', 'mp3')).toEqual({
+      target_path: 'C:/Audios/a.MP3',
+      overwrite: true,
+    });
+    expect(toExportTarget('C:/Audios/a.wav', 'mp3')).toEqual({
+      target_path: 'C:/Audios/a.wav.mp3',
+      overwrite: false,
+    });
+  });
+
+  it('valida los parámetros del perfil y descarta campos desconocidos', () => {
+    const parameters = {
+      pitch: -5,
+      f0_method: 'rmvpe',
+      index_rate: 0.75,
+      protect: 0.33,
+      volume_envelope: 1,
+    };
+    expect(toPresetInput({ name: 'Joseph', parameters: { ...parameters, otro: 1 } })).toEqual({
+      name: 'Joseph',
+      parameters,
+    });
+    expect(() => toPresetInput({ name: 'x', parameters: { ...parameters, pitch: 30 } })).toThrow(
+      InvalidIpcArgument,
+    );
+    expect(() => toPresetInput({ name: 'x' })).toThrow(InvalidIpcArgument);
   });
 });

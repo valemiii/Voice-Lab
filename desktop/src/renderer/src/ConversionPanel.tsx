@@ -7,7 +7,10 @@ import type {
   VoiceModel,
 } from '../../shared/voice-lab-api';
 import { Button, Card, EmptyState, ErrorState } from './components';
+import { formatServiceDateTime } from './dates';
+import { ExportControls } from './ExportControls';
 import { isFinalJob, JobStatus } from './JobStatus';
+import { PresetControls } from './PresetControls';
 
 const AUDIO_EXTENSIONS = ['.wav', '.mp3', '.flac', '.m4a'];
 const RECENT_LIMIT = 10;
@@ -145,7 +148,7 @@ function ConversionItem({
         <strong>
           {conversion.original_name ?? 'Audio'} → {conversion.model_name ?? 'modelo borrado'}
         </strong>
-        <span className="prepare-hint">{new Date(conversion.created_at).toLocaleString('es')}</span>
+        <span className="prepare-hint">{formatServiceDateTime(conversion.created_at)}</span>
       </div>
       {!finished && (
         <JobStatus
@@ -192,6 +195,7 @@ function ConversionItem({
             <Button onClick={() => onShowResult(conversion)}>Abrir carpeta del resultado</Button>
             <span className="prepare-hint">{result.output.file}</span>
           </div>
+          <ExportControls kind="conversion" id={conversion.id} />
         </>
       )}
     </li>
@@ -411,6 +415,8 @@ export function ConversionPanel() {
             onChange={(value) => update('volume_envelope', value)}
           />
         </div>
+
+        <PresetControls params={params} disabled={locked} onApply={setParams} />
 
         {error && <ErrorState message={error} />}
         <div className="prepare-controls">

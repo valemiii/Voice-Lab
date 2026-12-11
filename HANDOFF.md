@@ -1,8 +1,19 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 20 cerrado. Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Paso 21 hecho (falta la prueba de la usuaria; al aprobarla, commit y etiqueta `bloque-E`). Paso 20 cerrado. Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
 Fecha: 2026-12-10
+
+---
+
+## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 21) <<<
+
+El Paso 21 NO tiene commit todavia. Guiarla, paso a paso:
+1. Cerrar la app y abrirla: `cd desktop`, `npm run dev`. Inicio: ultimo modelo (Joseph v2), sus ultimos audios y FFmpeg/Applio/Piper «Listo».
+2. Historial > una conversion > Formato MP3 > «Guardar como…»: elegir nombre y Escritorio; abrir el MP3 fuera de la app.
+3. Convertir audio: poner ajustes, escribir un nombre y «Guardar perfil»; «Restablecer ajustes»; elegir otra vez el perfil (poner antes «Sin perfil») y ver que vuelven.
+4. Texto a voz: con un modelo elegido, aparece el mismo perfil.
+Al aprobar: anotar el resultado, quitar esta seccion, commit, etiqueta `bloque-E` y seguir con el Paso 22.
 
 ---
 
@@ -68,6 +79,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - [TU PRUEBA] Paso 19 (2026-12-06): la usuaria genero en la app 3 audios con su modelo, todos «Completado» en CPU con tono 0: «ola mundo» y «ola mundo soi negro» con negrov1 (1,06 s y 1,56 s) y «hola soy la ashley» con Ashley v2 (1,46 s). Descargo uno y pidio pasarlo a MP3 (lo hizo Claude con FFmpeg fuera de la app). Dijo «continua»; no comento la calidad del sonido. No probo textos largos (varios fragmentos) en la app: lo cubren pytest y la prueba real de Claude.
 - Paso 20 (2026-12-06, Claude): pytest (repetir una conversion desde la copia guardada aunque el original ya no exista, con otro tono; 404/422; borrar conversion y texto a voz sin tocar el modelo ni el original; 409 si esta en marcha). Vitest del reproductor (reproducir/pausa, saltar, volumen, alternar en la misma posicion), del Historial (orden, reproductores, filtros por tipo/modelo/fecha, repetir, borrar con confirmacion, fallos, vacio, fechas UTC) y de `media-file` (Range 206/416). Sin probar con Electron real: la usuaria tenia la app abierta.
 - Paso 20, uso de la usuaria (2026-12-10): pidio continuar sin informar punto por punto de la prueba. Su base de datos muestra 15 conversiones desde el 2026-12-07 (modelos negrov1, Joseph v1 y Joseph v2), todas «Completado», y un entrenamiento y una exportacion nuevos. NO consta que probara a mano la barra, los filtros, «Repetir» ni «Borrar» del Historial: lo cubren pytest y Vitest.
+- Paso 21 (2026-12-10, Claude): pytest (`test_export_presets.py`), Vitest (`Step21.test.tsx`, App, IPC) y **Electron real** en una carpeta temporal: texto generado con Piper y exportado a MP3, FLAC y WAV (dialogo de guardar sustituido por una ruta fija), perfil guardado, Inicio/Historial/Texto a voz/Proyectos/Configuracion revisados con capturas. Sin comprobar por Claude: el dialogo nativo de Windows y el aspecto de «Convertir audio» con modelos (la carpeta temporal no tenia).
 
 - [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
 
@@ -135,6 +147,7 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 | Extremo a extremo (2026-12-06, Paso 20) | `ai-service\.venv\Scripts\python.exe -m pytest tests\integration` (desde la raiz) | Aprobadas; 3 pruebas |
 | Escritorio (2026-12-06, Paso 20) | `npm run lint` + `npm test` + `npm run build` | Aprobados; 100 pruebas |
 | Pruebas API completas (2026-12-10) | `ai-service/.venv/Scripts/python.exe -m pytest` | Aprobadas; 123 pruebas, incluidas las 5 con Applio real (16 min) |
+| Paso 21 (2026-12-10) | `pytest -k "not real_applio"`; `tests\integration`; `npm run lint` + `npm test` + `npm run build` | Aprobados; 130 + 3 + 111 pruebas (5 de Applio real no repetidas tras el Paso 21) |
 | Migracion 0008 | `alembic upgrade head` + `alembic check` + `downgrade 0007` + `upgrade head` en carpeta temporal | Aprobado; sin diferencias |
 | Migracion vs modelos | `alembic upgrade head` + `alembic check` en carpeta temporal | Aprobado; sin diferencias |
 | Servicio real | uvicorn en 127.0.0.1 + `/health` y `/diagnostics` con token | Aprobado; Python 3.11.9, FFmpeg detectado, hardware "CPU" |
@@ -161,5 +174,6 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. PASO 21: exportar WAV/MP3/FLAC con nombre elegido, perfiles de parametros, estados vacio/cargando/error en todas las pantallas, aviso de poco espacio, Inicio con estado real; etiqueta `bloque-E`.
-2. Pendientes: las demas pantallas aun muestran las fechas del servicio como hora local sin convertir desde UTC (el Historial ya lo hace bien); la usuaria tiene ~3 min (Ashley) y ~10 min (Negro) de voz; mas grabacion mejora el modelo.
+1. Prueba de la usuaria del Paso 21 (ver «LEER PRIMERO»), commit y etiqueta `bloque-E`.
+2. PASO 22 (Bloque F): audios largos por segmentos con solapamiento y crossfade, limite configurable, progreso por segmento y cola por lotes. Probar 10 s, 2 min y 15 min.
+3. Pendiente: mas grabacion de voz mejora los modelos.

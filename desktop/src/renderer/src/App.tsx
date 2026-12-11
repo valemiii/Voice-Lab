@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button, Card, EmptyState, ErrorState } from './components';
 import { ProjectsPanel } from './ProjectsPanel';
 import { JobTestCard, SettingsPanel } from './SettingsPanel';
 import { ComputeCard } from './ComputeCard';
 import { TtsPanel } from './TtsPanel';
+import { HomePanel } from './HomePanel';
 import { HistoryPanel } from './HistoryPanel';
 import { ConversionPanel } from './ConversionPanel';
 import { ModelsPanel } from './ModelsPanel';
-import { TrainingPanel } from './TrainingPanel';
+import { formatBytes, TrainingPanel } from './TrainingPanel';
 
 const sections = [
   {
@@ -62,42 +63,6 @@ const sections = [
 
 type SectionId = (typeof sections)[number]['id'];
 
-const emptyCopy: Record<SectionId, { title: string; description: string }> = {
-  home: {
-    title: 'Tu espacio de voz empieza aquí',
-    description: 'Crea un proyecto para organizar tus grabaciones y comenzar con tu modelo.',
-  },
-  projects: {
-    title: 'Aún no hay proyectos',
-    description: 'Tus proyectos aparecerán aquí cuando se implemente la gestión local.',
-  },
-  training: {
-    title: 'Entrenamiento listo para preparar',
-    description:
-      'En un paso posterior podrás revisar tus grabaciones y configurar el entrenamiento.',
-  },
-  models: {
-    title: 'Aún no hay modelos',
-    description: 'Los modelos que entrenes se mostrarán aquí. No se ha cargado ningún modelo.',
-  },
-  tts: {
-    title: 'La voz todavía no está conectada',
-    description: 'El motor de texto a voz y la conversión se incorporarán en pasos posteriores.',
-  },
-  convert: {
-    title: 'Selecciona audio cuando esta función esté lista',
-    description: 'La conversión de audio se conectará al servicio local en un paso posterior.',
-  },
-  history: {
-    title: 'Tu historial está vacío',
-    description: 'Los trabajos y resultados aparecerán aquí cuando estén disponibles.',
-  },
-  settings: {
-    title: 'Configuración en preparación',
-    description: 'Las opciones de almacenamiento y preferencias se habilitarán más adelante.',
-  },
-};
-
 /** Secciones que leen datos del servicio: se cargan cuando está disponible (si se abren antes,
  * sus listas fallarían una vez y no se volverían a pedir). Configuración funciona sin él. */
 const NEEDS_SERVICE: SectionId[] = ['projects', 'training', 'models', 'convert', 'tts', 'history'];
@@ -106,6 +71,9 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>('home');
   const [appVersion, setAppVersion] = useState('');
   const [versionError, setVersionError] = useState('');
+  const [lowSpace, setLowSpace] = useState<number | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousSection = useRef<SectionId>('home');
   const [serviceStatus, setServiceStatus] = useState<
     Awaited<ReturnType<typeof window.voiceLab.getAiServiceStatus>>
   >({ state: 'starting', message: 'Consultando servicio local…' });
@@ -113,7 +81,6 @@ export default function App() {
   if (!active) {
     throw new Error(`No existe la seccion de Voice Lab: ${activeSection}`);
   }
-  const emptyState = emptyCopy[activeSection];
 
   useEffect(() => {
     let activeEffect = true;
@@ -149,8 +116,39 @@ export default function App() {
     };
   }, []);
 
+  // Al cambiar de sección, el foco va a su título: un lector de pantalla la anuncia.
+  useEffect(() => {
+    if (previousSection.current !== activeSection) heading.current?.focus();
+    previousSection.current = activeSection;
+  }, [activeSection]);
+
+  // Se mira el espacio al arrancar el servicio y al cambiar de sección.
+  useEffect(() => {
+    if (serviceStatus.state !== 'available') return undefined;
+    let mounted = true;
+    window.voiceLab.settings
+      .getStorage()
+      .then((storage) => {
+        if (mounted) setLowSpace(storage.lowSpace ? storage.freeBytes : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      mounted = false;
+    };
+  }, [serviceStatus.state, activeSection]);
+
   return (
     <div className="app-shell">
+      <a
+        className="skip-link"
+        href="#contenido"
+        onClick={(event) => {
+          event.preventDefault();
+          heading.current?.focus();
+        }}
+      >
+        Saltar al contenido
+      </a>
       <aside className="sidebar">
         <a
           className="brand"
@@ -216,7 +214,7 @@ export default function App() {
         </div>
       </aside>
 
-      <main className="main-area">
+      <main className="main-area" id="contenido">
         <header className="topbar">
           <div className="breadcrumbs">
             <span>Voice Lab</span>
@@ -233,7 +231,9 @@ export default function App() {
           <section className="page-heading">
             <div>
               <div className="eyebrow">TU ESTUDIO DE VOZ</div>
-              <h1>{active.label}</h1>
+              <h1 ref={heading} tabIndex={-1}>
+                {active.label}
+              </h1>
               <p>{active.description}</p>
             </div>
             {activeSection === 'home' && (
@@ -245,117 +245,20 @@ export default function App() {
           </section>
 
           {versionError && <ErrorState message={versionError} />}
+          {lowSpace !== null && (
+            <div className="low-space" role="alert">
+              <strong>Queda poco espacio en el disco: {formatBytes(lowSpace)}.</strong> Entrenar o
+              convertir podría fallar. Libera espacio o borra del Historial los audios que no
+              necesites.
+            </div>
+          )}
 
           {activeSection === 'home' ? (
-            <>
-              <section className="welcome-panel">
-                <div className="welcome-copy">
-                  <span className="welcome-kicker">BIENVENIDA A VOICE LAB</span>
-                  <h2>Tu voz. Tu modelo. En tu equipo.</h2>
-                  <p>
-                    Organiza tus grabaciones y prepara tu espacio de trabajo. Tus archivos se
-                    quedarán en este dispositivo.
-                  </p>
-                  <Button variant="secondary" onClick={() => setActiveSection('projects')}>
-                    Explorar mis proyectos <span aria-hidden="true">→</span>
-                  </Button>
-                </div>
-                <div className="sound-art" aria-hidden="true">
-                  <div className="sound-orbit orbit-one" />
-                  <div className="sound-orbit orbit-two" />
-                  <div className="sound-disc">
-                    <span className="sound-wave wave-one" />
-                    <span className="sound-wave wave-two" />
-                    <span className="sound-wave wave-three" />
-                    <span className="sound-wave wave-four" />
-                    <span className="sound-wave wave-five" />
-                    <span className="sound-wave wave-six" />
-                    <span className="sound-wave wave-seven" />
-                  </div>
-                  <span className="sound-spark spark-one" />
-                  <span className="sound-spark spark-two" />
-                </div>
-                <div className="welcome-footer">
-                  <span className="welcome-footer-dot" />
-                  Sin subir archivos. Sin depender de internet.
-                </div>
-              </section>
-
-              <section className="overview-grid" aria-label="Resumen">
-                <Card className="overview-card">
-                  <div className="overview-card-top">
-                    <span className="overview-icon icon-projects" aria-hidden="true">
-                      ▧
-                    </span>
-                    <span className="overview-caption">ORGANIZACIÓN</span>
-                  </div>
-                  <h3>Proyectos de voz</h3>
-                  <p>Un lugar para cada voz y sus grabaciones.</p>
-                  <span className="overview-link">Importa y revisa tus grabaciones</span>
-                </Card>
-                <Card className="overview-card">
-                  <div className="overview-card-top">
-                    <span className="overview-icon icon-models" aria-hidden="true">
-                      ⬡
-                    </span>
-                    <span className="overview-caption">TUS MODELOS</span>
-                  </div>
-                  <h3>Entrena tu modelo</h3>
-                  <p>Prepara tu voz para crear un modelo personal.</p>
-                  <span className="overview-link">Entrenamiento pendiente</span>
-                </Card>
-                <Card className="overview-card">
-                  <div className="overview-card-top">
-                    <span className="overview-icon icon-audio" aria-hidden="true">
-                      ≋
-                    </span>
-                    <span className="overview-caption">CREACIÓN</span>
-                  </div>
-                  <h3>Texto y audio</h3>
-                  <p>Genera o convierte audio con tu propia voz.</p>
-                  <span className="overview-link">Motores locales pendientes</span>
-                </Card>
-              </section>
-
-              <section className="lower-grid">
-                <Card className="recent-card">
-                  <div className="card-heading">
-                    <div>
-                      <h2>Actividad reciente</h2>
-                      <p>Los trabajos aparecerán aquí.</p>
-                    </div>
-                    <Button variant="quiet" disabled>
-                      Ver historial <span aria-hidden="true">→</span>
-                    </Button>
-                  </div>
-                  <EmptyState
-                    title="Aún no hay actividad"
-                    description="Cuando empieces un trabajo, podrás seguirlo desde aquí."
-                  />
-                </Card>
-                <Card className="service-card">
-                  <div className="service-card-heading">
-                    <span className="service-icon" aria-hidden="true">
-                      ◈
-                    </span>
-                    <span className="service-tag">ESTADO</span>
-                  </div>
-                  <h2>Servicio de IA</h2>
-                  <p>{serviceStatus.message}</p>
-                  <div className="service-state">
-                    <span className={`service-state-dot service-${serviceStatus.state}`} />
-                    <span>
-                      {serviceStatus.state === 'available'
-                        ? 'Disponible'
-                        : serviceStatus.state === 'starting'
-                          ? 'Iniciando'
-                          : 'No disponible'}
-                    </span>
-                  </div>
-                  {appVersion && <span className="app-version">Voice Lab {appVersion}</span>}
-                </Card>
-              </section>
-            </>
+            <HomePanel
+              serviceStatus={serviceStatus}
+              appVersion={appVersion}
+              onNavigate={setActiveSection}
+            />
           ) : NEEDS_SERVICE.includes(activeSection) && serviceStatus.state !== 'available' ? (
             <Card className="section-empty-card">
               <EmptyState
@@ -383,22 +286,12 @@ export default function App() {
             <TtsPanel />
           ) : activeSection === 'history' ? (
             <HistoryPanel />
-          ) : activeSection === 'settings' ? (
+          ) : (
             <>
               <SettingsPanel />
               <ComputeCard />
               <JobTestCard />
             </>
-          ) : (
-            <Card className="section-empty-card">
-              <div className="section-empty-top">
-                <span className="section-empty-icon" aria-hidden="true">
-                  {active.icon}
-                </span>
-                <span className="section-empty-tag">MODULO EN PREPARACION</span>
-              </div>
-              <EmptyState title={emptyState.title} description={emptyState.description} />
-            </Card>
           )}
 
           <footer className="page-footer">

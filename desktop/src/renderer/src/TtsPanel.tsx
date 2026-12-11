@@ -1,8 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { TtsSynthesis, TtsVoices, VoiceModel } from '../../shared/voice-lab-api';
+import type {
+  ConversionParams,
+  TtsSynthesis,
+  TtsVoices,
+  VoiceModel,
+} from '../../shared/voice-lab-api';
 import { Button, Card, ErrorState } from './components';
 import { DEFAULT_PARAMS, PitchField } from './ConversionPanel';
+import { formatServiceDateTime } from './dates';
+import { ExportControls } from './ExportControls';
 import { isFinalJob, JobStatus } from './JobStatus';
+import { PresetControls } from './PresetControls';
 
 const MAX_CHARS = 5000;
 const RECENT_LIMIT = 5;
@@ -37,7 +45,7 @@ function SynthesisItem({
         <strong>
           «{synthesis.text.length > 80 ? `${synthesis.text.slice(0, 80)}…` : synthesis.text}»
         </strong>
-        <span className="prepare-hint">{new Date(synthesis.created_at).toLocaleString('es')}</span>
+        <span className="prepare-hint">{formatServiceDateTime(synthesis.created_at)}</span>
       </div>
       <p className="prepare-hint">
         Voz base «{voice}»
@@ -110,6 +118,7 @@ function SynthesisItem({
           <div className="prepare-controls">
             <Button onClick={() => onShowResult(synthesis)}>Abrir carpeta del audio</Button>
           </div>
+          <ExportControls kind="tts" id={synthesis.id} />
         </>
       )}
     </li>
@@ -121,7 +130,7 @@ export function TtsPanel() {
   const [voices, setVoices] = useState<TtsVoices | null>(null);
   const [models, setModels] = useState<VoiceModel[]>([]);
   const [modelId, setModelId] = useState('');
-  const [pitch, setPitch] = useState(0);
+  const [params, setParams] = useState<ConversionParams>(DEFAULT_PARAMS);
   const [syntheses, setSyntheses] = useState<TtsSynthesis[]>([]);
   const [text, setText] = useState('');
   const [voiceId, setVoiceId] = useState('');
@@ -177,7 +186,7 @@ export function TtsPanel() {
       length_scale: SPEEDS[speed]?.value ?? null,
       sentence_silence: pause,
       model_id: modelId || null,
-      conversion: modelId ? { ...DEFAULT_PARAMS, pitch } : null,
+      conversion: modelId ? params : null,
     });
     setStarting(false);
     if (!result.ok) {
@@ -240,11 +249,11 @@ export function TtsPanel() {
             </select>
           </label>
           <PitchField
-            value={pitch}
+            value={params.pitch}
             min={-24}
             max={24}
             disabled={locked || !modelId}
-            onChange={setPitch}
+            onChange={(pitch) => setParams((current) => ({ ...current, pitch }))}
           />
         </div>
         {models.length === 0 && (
@@ -258,6 +267,7 @@ export function TtsPanel() {
             aguda, bájalo. Escucha la voz base y tu voz para comparar.
           </p>
         )}
+        {modelId && <PresetControls params={params} disabled={locked} onApply={setParams} />}
 
         <div className="prepare-controls">
           <label>

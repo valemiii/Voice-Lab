@@ -2,7 +2,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Conversion, Job, TtsSynthesis, VoiceModel } from '../../shared/voice-lab-api';
-import { HistoryPanel, parseServiceDate } from './HistoryPanel';
+import { parseServiceDate } from './dates';
+import { HistoryPanel } from './HistoryPanel';
 
 const CONV_ID = '11111111-1111-4111-8111-111111111111';
 const TTS_ID = '22222222-2222-4222-8222-222222222222';

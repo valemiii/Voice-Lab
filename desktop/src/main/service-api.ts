@@ -4,8 +4,10 @@ import type {
   ApiResult,
   ConversionInput,
   ConversionParams,
+  ConversionPresetInput,
   ConversionRepeatInput,
   DatasetInput,
+  ExportFormat,
   ExtractInput,
   ModelExportInput,
   PrepareInput,
@@ -22,6 +24,8 @@ export interface ServiceConnection {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REQUEST_TIMEOUT_MS = 10_000;
+/** Exportar un audio largo a MP3 o FLAC puede tardar (FFmpeg se corta antes, a los 280 s). */
+export const EXPORT_TIMEOUT_MS = 300_000;
 
 export class InvalidIpcArgument extends Error {}
 
@@ -193,6 +197,37 @@ function toConversionParams(input: Record<string, unknown>): ConversionParams {
   };
 }
 
+/** Perfil de ajustes (Paso 21): nombre + parámetros con los mismos rangos. */
+export function toPresetInput(value: unknown): ConversionPresetInput {
+  const input = requireObject(value);
+  return {
+    name: optionalString(input.name, 'name') ?? '',
+    parameters: toConversionParams(requireObject(input.parameters)),
+  };
+}
+
+const EXPORT_FORMATS = ['wav', 'mp3', 'flac'] as const;
+
+export function toExportFormat(value: unknown): ExportFormat {
+  if (!EXPORT_FORMATS.includes(value as ExportFormat)) {
+    throw new InvalidIpcArgument('Formato inválido');
+  }
+  return value as ExportFormat;
+}
+
+/**
+ * Destino con la extensión del formato elegido. El diálogo solo confirmó sustituir la ruta que
+ * devolvió: si hay que añadir la extensión, ya no hay permiso para sobrescribir.
+ */
+export function toExportTarget(
+  chosen: string,
+  format: ExportFormat,
+): { target_path: string; overwrite: boolean } {
+  return chosen.toLowerCase().endsWith(`.${format}`)
+    ? { target_path: chosen, overwrite: true }
+    : { target_path: `${chosen}.${format}`, overwrite: false };
+}
+
 /** Consulta del resumen previo: solo enteros en rango (van en la URL). */
 export function trainingPlanQuery(totalEpoch: unknown, saveEveryEpoch: unknown): string {
   const epochs = requireInteger(totalEpoch, 1, 1000, 'Número de épocas');
@@ -218,6 +253,7 @@ export async function callService<T>(
   method: 'GET' | 'POST' | 'DELETE',
   path: string,
   body?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS,
 ): Promise<ApiResult<T>> {
   if (!connection) {
     return { ok: false, status: 503, message: 'El servicio local todavía no está disponible.' };
@@ -231,7 +267,7 @@ export async function callService<T>(
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     return { ok: false, status: 503, message: 'No se pudo contactar el servicio local.' };
@@ -254,7 +290,10 @@ export async function callService<T>(
   };
 }
 
-export async function guardIpc<T>(handler: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+/** `R` admite null: los diálogos que la usuaria cancela. */
+export async function guardIpc<R extends ApiResult<unknown> | null>(
+  handler: () => Promise<R>,
+): Promise<R | Extract<ApiResult<unknown>, { ok: false }>> {
   try {
     return await handler();
   } catch (error) {

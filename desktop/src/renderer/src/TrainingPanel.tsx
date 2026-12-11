@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Experiment, Training, TrainingPlan } from '../../shared/voice-lab-api';
 import { Button, Card, EmptyState, ErrorState } from './components';
+import { parseServiceDate } from './dates';
 import { JobStatus, isFinalJob } from './JobStatus';
 import { formatDuration } from './ProjectsPanel';
 
@@ -30,7 +31,7 @@ async function loadSources(): Promise<TrainingSource[] | string> {
     if (!experiments.ok) return experiments.message;
     for (const experiment of experiments.data) {
       if (!experiment.extraction || !experiment.totals) continue;
-      const date = new Date(experiment.created_at).toLocaleDateString('es');
+      const date = parseServiceDate(experiment.created_at).toLocaleDateString('es');
       sources.push({
         experiment,
         label: `${projectNames.get(dataset.project_id) ?? 'Proyecto'} / ${dataset.name} — ${

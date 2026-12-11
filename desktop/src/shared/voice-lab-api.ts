@@ -421,6 +421,32 @@ export interface ComputeInfo {
   diagnostics_job: Job | null;
 }
 
+export type ExportFormat = 'wav' | 'mp3' | 'flac';
+
+/** Copia guardada fuera de Voice Lab (Paso 21). */
+export interface ExportResult {
+  path: string;
+  size_bytes: number;
+}
+
+/** Perfil de ajustes de conversión (Paso 21). */
+export interface ConversionPresetInput {
+  name: string;
+  parameters: ConversionParams;
+}
+
+export interface ConversionPreset extends ConversionPresetInput {
+  id: string;
+}
+
+/** Componente externo: si está instalado y, si no, el motivo. */
+export interface SystemComponent {
+  id: string;
+  label: string;
+  ok: boolean;
+  detail: string | null;
+}
+
 export interface StorageSettings {
   dataDir: string;
   isDefault: boolean;
@@ -428,6 +454,9 @@ export interface StorageSettings {
   locked: boolean;
   /** Tamaño de temp/ en bytes; null si el servicio no está disponible. */
   tempBytes: number | null;
+  /** Espacio libre en el disco de la carpeta de datos; null si el servicio no está disponible. */
+  freeBytes: number | null;
+  lowSpace: boolean;
 }
 
 export interface VoiceLabApi {
@@ -440,6 +469,13 @@ export interface VoiceLabApi {
     chooseDataDir: () => Promise<ApiResult<StorageSettings> | null>;
     resetDataDir: () => Promise<ApiResult<StorageSettings>>;
     cleanupTemp: () => Promise<ApiResult<{ removed: number }>>;
+    getSystemStatus: () => Promise<ApiResult<{ components: SystemComponent[] }>>;
+  };
+  presets: {
+    list: () => Promise<ApiResult<ConversionPreset[]>>;
+    /** Crea el perfil o actualiza el que ya tiene ese nombre. */
+    save: (input: ConversionPresetInput) => Promise<ApiResult<ConversionPreset>>;
+    remove: (id: string) => Promise<ApiResult<null>>;
   };
   jobs: {
     list: () => Promise<ApiResult<Job[]>>;
@@ -518,6 +554,8 @@ export interface VoiceLabApi {
     fileUrl: (id: string, which: 'input' | 'output') => string;
     /** Abre la carpeta del resultado en el Explorador. */
     showResult: (id: string) => Promise<ApiResult<null>>;
+    /** Abre «Guardar como» y guarda una copia; null si la usuaria cancela. */
+    exportResult: (id: string, format: ExportFormat) => Promise<ApiResult<ExportResult> | null>;
   };
   tts: {
     voices: () => Promise<ApiResult<TtsVoices>>;
@@ -528,6 +566,7 @@ export interface VoiceLabApi {
     /** URL reproducible del resultado o de la voz base antes de convertir (voicelab-media). */
     fileUrl: (id: string, which?: 'output' | 'base') => string;
     showResult: (id: string) => Promise<ApiResult<null>>;
+    exportResult: (id: string, format: ExportFormat) => Promise<ApiResult<ExportResult> | null>;
     /** Paso 20: borra el registro y sus audios (no el modelo). */
     remove: (id: string) => Promise<ApiResult<null>>;
   };

@@ -112,7 +112,12 @@ function setup(modelList: VoiceModel[], history: Conversion[] = []) {
   const models = { list: vi.fn().mockResolvedValue({ ok: true, data: modelList }) };
   Object.defineProperty(window, 'voiceLab', {
     configurable: true,
-    value: { models, conversions, jobs },
+    value: {
+      presets: { list: vi.fn().mockResolvedValue({ ok: true, data: [] }) },
+      models,
+      conversions,
+      jobs,
+    },
   });
 }
 

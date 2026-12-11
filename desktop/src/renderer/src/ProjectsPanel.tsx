@@ -85,6 +85,7 @@ function RecordingTips() {
 
 function DatasetWorkspace({ dataset, onChanged }: { dataset: Dataset; onChanged: () => void }) {
   const [files, setFiles] = useState<DatasetFile[]>([]);
+  const [filesLoaded, setFilesLoaded] = useState(false);
   const [excluded, setExcluded] = useState<ExcludedFile[]>([]);
   const [importing, setImporting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -93,8 +94,10 @@ function DatasetWorkspace({ dataset, onChanged }: { dataset: Dataset; onChanged:
 
   const loadFiles = useCallback(async () => {
     const result = await window.voiceLab.datasets.files(dataset.id);
-    if (result.ok) setFiles(result.data);
-    else setError(result.message);
+    if (result.ok) {
+      setFiles(result.data);
+      setFilesLoaded(true);
+    } else setError(result.message);
   }, [dataset.id]);
 
   useEffect(() => {
@@ -269,12 +272,16 @@ function DatasetWorkspace({ dataset, onChanged }: { dataset: Dataset; onChanged:
         </Card>
       )}
 
-      <DataTable
-        columns={columns}
-        rows={files}
-        emptyTitle="Este dataset aún no tiene grabaciones"
-        emptyDescription="Arrastra tus archivos o pulsa «Elegir archivos…» para empezar."
-      />
+      {filesLoaded ? (
+        <DataTable
+          columns={columns}
+          rows={files}
+          emptyTitle="Este dataset aún no tiene grabaciones"
+          emptyDescription="Arrastra tus archivos o pulsa «Elegir archivos…» para empezar."
+        />
+      ) : (
+        !error && <p className="job-status-text">Cargando grabaciones…</p>
+      )}
 
       <PreparePanel datasetId={dataset.id} files={files} />
 
@@ -407,7 +414,9 @@ export function ProjectsPanel() {
 
       <section className="projects-main">
         {error && <ErrorState message={error} />}
-        {!project ? (
+        {!loaded ? (
+          <p className="job-status-text">Cargando proyectos…</p>
+        ) : !project && error ? null : !project ? (
           <Card className="section-empty-card">
             <EmptyState
               title="Aún no hay proyectos"
