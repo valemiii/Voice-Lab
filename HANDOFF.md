@@ -101,6 +101,11 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - La extraccion tampoco tiene porcentaje: indeterminado con contador de segmentos de Applio.
 - La preparacion no tiene progreso en porcentaje (indeterminado con contador de archivos de Applio).
 - Motores de voz pendientes (adaptadores). CPU validada; ROCm, ZLUDA y DirectML no admitidos en esta GPU (docs/HARDWARE_REPORT.md).
+- Base de datos: el estado de `training_runs` no siempre coincide con su trabajo (visto 2026-12-13: «Nao v2» figuraba `queued` y sin `started_at` mientras su trabajo estaba `running`; «Negro v2» figuraba `running` con su trabajo `failed`). Revisar antes de la 1.0.
+
+## Mejoras para despues de la version 1.0
+
+- Limpieza de audios antes de preparar el dataset (decidido 2026-12-13). Mientras tanto la usuaria lo hace fuera de la app: UVR (separar voz e instrumental; modelos DeEcho-DeReverb para la reverberacion), Audacity (revisar y cortar) y despues importar en Voice Lab. Idea futura: paso opcional «Separar y limpiar voz» DENTRO de Voice Lab (no una app aparte), con el motor en su propio entorno Python como Applio, por ejemplo con la biblioteca `audio-separator`. Antes de integrarlo: revisar la licencia de cada modelo de separacion. Objetivo: una sola voz por dataset, sin reverberacion, coros ni voces dobladas (son causa habitual de saltos de tono en RVC). El extractor de tono ya es RMVPE por defecto.
 
 ## Como instalar y ejecutar (comandos exactos)
 
