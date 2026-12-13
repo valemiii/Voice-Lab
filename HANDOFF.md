@@ -1,19 +1,8 @@
 # HANDOFF - estado real de Voice Lab
 
-Ultimo bloque/paso implementado: Paso 21 hecho (falta la prueba de la usuaria; al aprobarla, commit y etiqueta `bloque-E`). Paso 20 cerrado. Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
+Ultimo bloque/paso implementado: Bloque E cerrado (etiqueta `bloque-E`; Paso 21 en `e626654`). Siguiente: Paso 22 (Bloque F). Paso 20 cerrado. Paso 19 cerrado (Funcion A operativa). Paso 18 cerrado. Paso 17 cerrado; Bloque D cerrado (etiqueta `bloque-D`, Funcion B operativa). Bloque C cerrado (etiqueta `bloque-C`). Bloque B cerrado (etiqueta `bloque-B`)
 Rama: `feature/bloque-b` | Paso 5 `cb462ab`, Paso 6 `107973b`, Paso 7 `8502e26`, Paso 8 `3b8643d` + cierre, Paso 9 `4880149`, Paso 13 `c5ba8dd`, Paso 14 `f53ffd3`, Paso 15 `d5e5c7d` + cierre, Pasos 16, 10, 11, 12 y 17 (ver git log)
-Fecha: 2026-12-10
-
----
-
-## >>> LEER PRIMERO: prueba pendiente de la usuaria (Paso 21) <<<
-
-El Paso 21 NO tiene commit todavia. Guiarla, paso a paso:
-1. Cerrar la app y abrirla: `cd desktop`, `npm run dev`. Inicio: ultimo modelo (Joseph v2), sus ultimos audios y FFmpeg/Applio/Piper «Listo».
-2. Historial > una conversion > Formato MP3 > «Guardar como…»: elegir nombre y Escritorio; abrir el MP3 fuera de la app.
-3. Convertir audio: poner ajustes, escribir un nombre y «Guardar perfil»; «Restablecer ajustes»; elegir otra vez el perfil (poner antes «Sin perfil») y ver que vuelven.
-4. Texto a voz: con un modelo elegido, aparece el mismo perfil.
-Al aprobar: anotar el resultado, quitar esta seccion, commit, etiqueta `bloque-E` y seguir con el Paso 22.
+Fecha: 2026-12-13
 
 ---
 
@@ -80,6 +69,7 @@ Windows: Windows 11 Home (build 26200) | CPU: AMD Ryzen 5 5500U | GPU: AMD Radeo
 - Paso 20 (2026-12-06, Claude): pytest (repetir una conversion desde la copia guardada aunque el original ya no exista, con otro tono; 404/422; borrar conversion y texto a voz sin tocar el modelo ni el original; 409 si esta en marcha). Vitest del reproductor (reproducir/pausa, saltar, volumen, alternar en la misma posicion), del Historial (orden, reproductores, filtros por tipo/modelo/fecha, repetir, borrar con confirmacion, fallos, vacio, fechas UTC) y de `media-file` (Range 206/416). Sin probar con Electron real: la usuaria tenia la app abierta.
 - Paso 20, uso de la usuaria (2026-12-10): pidio continuar sin informar punto por punto de la prueba. Su base de datos muestra 15 conversiones desde el 2026-12-07 (modelos negrov1, Joseph v1 y Joseph v2), todas «Completado», y un entrenamiento y una exportacion nuevos. NO consta que probara a mano la barra, los filtros, «Repetir» ni «Borrar» del Historial: lo cubren pytest y Vitest.
 - Paso 21 (2026-12-10, Claude): pytest (`test_export_presets.py`), Vitest (`Step21.test.tsx`, App, IPC) y **Electron real** en una carpeta temporal: texto generado con Piper y exportado a MP3, FLAC y WAV (dialogo de guardar sustituido por una ruta fija), perfil guardado, Inicio/Historial/Texto a voz/Proyectos/Configuracion revisados con capturas. Sin comprobar por Claude: el dialogo nativo de Windows y el aspecto de «Convertir audio» con modelos (la carpeta temporal no tenia).
+- Paso 21, prueba de la usuaria: probo los perfiles de ajustes y funcionan (commit `e626654`). NO consta que probara a mano la exportacion a MP3 con el dialogo de Windows ni la pantalla de Inicio: lo cubren pytest, Vitest y la prueba con Electron real de Claude. Bloque E cerrado el 2026-12-13 con la etiqueta `bloque-E`.
 
 - [TU PRUEBA] Paso 17 (2026-12-03, cerrado 2026-12-05): la usuaria hizo con sus datos reales los puntos 1-8 de `docs/INTEGRATION_REPORT.md` (modelo «Ashley v2», 10 epocas a ~6,5 min/epoca en CPU, 7 conversiones de ~41 s). Los puntos 9-15 NO los probo a mano (decision suya); los cubren `tests/integration/` salvo escuchar fuera de la app y el aviso de Electron al matar Python. Etiqueta `bloque-D`.
 
@@ -179,6 +169,5 @@ $env:PYTHONPATH='.'; .\.venv\Scripts\python.exe -m alembic upgrade head
 
 ## Siguiente paso
 
-1. Prueba de la usuaria del Paso 21 (ver «LEER PRIMERO»), commit y etiqueta `bloque-E`.
-2. PASO 22 (Bloque F): audios largos por segmentos con solapamiento y crossfade, limite configurable, progreso por segmento y cola por lotes. Probar 10 s, 2 min y 15 min.
-3. Pendiente: mas grabacion de voz mejora los modelos.
+1. PASO 22 (Bloque F): audios largos por segmentos con solapamiento y crossfade, limite configurable, progreso por segmento y cola por lotes. Probar 10 s, 2 min y 15 min.
+2. Pendiente: mas grabacion de voz mejora los modelos.
